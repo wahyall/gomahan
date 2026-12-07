@@ -21,6 +21,7 @@ import { useBuildModeStore } from "@/features/buildMode/store";
 import { useTouchControls } from "@/lib/hooks/useMobileLayout";
 import { useStudioStore } from "@/lib/store/useStudioStore";
 import type { StructuralReport } from "@/lib/structure/sniEngine";
+import { SceneLoadingOverlay } from "@/components/build/SceneLoadingOverlay";
 import { VirtualJoystick } from "@/components/walk/VirtualJoystick";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +86,7 @@ export function WalkWorkspace({ derived, struct, onSnapshotCapture }: WalkWorksp
       const ws = new WalkScene(canvas, derived, struct, {
         onHudUpdate: (next) => setTelemetry(next),
         onExitWalkMode: () => setWorkspace("build"),
+        onLoadError: (msg) => setWebglError(msg),
       });
       sceneRef.current = ws;
       return () => {
@@ -169,6 +171,8 @@ export function WalkWorkspace({ derived, struct, onSnapshotCapture }: WalkWorksp
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden bg-[#10161e] select-none">
       <canvas ref={canvasRef} className="block h-full w-full cursor-crosshair touch-none select-none outline-none" />
+
+      <SceneLoadingOverlay />
 
       {/* Crisp 1st-Person Reticle */}
       {isFirst && (

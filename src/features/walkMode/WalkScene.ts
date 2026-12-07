@@ -31,6 +31,8 @@ import {
 } from "@/lib/scene/photographicPresets";
 import { pointInPolygon } from "@/lib/geometry/rooms";
 import { buildProjectHouse, buildStaticNeighborhood } from "@/lib/scene/projectHouseBuilder";
+import { useSceneLoadingStore } from "@/lib/store/sceneLoadingStore";
+import { planWalkSteps, yieldToPaint } from "@/lib/scene/sceneLoadingPlan";
 import { computeSolarPosition } from "@/lib/simulation/lightingEngine";
 import type { Project } from "@/lib/model/types";
 import type { StructuralReport } from "@/lib/structure/sniEngine";
@@ -48,6 +50,8 @@ export interface WalkHudTelemetry extends WalkSnapshotState {
 export interface WalkSceneActions {
   onHudUpdate: (telemetry: WalkHudTelemetry) => void;
   onExitWalkMode: () => void;
+  /** Progressive initial build failed — workspace shows the message as a WebGL error. */
+  onLoadError?: (message: string) => void;
 }
 
 /**
@@ -128,6 +132,20 @@ export class WalkScene {
   private lastAppliedSize = { w: 0, h: 0, dpr: 0 };
   /** Set once the first frame has been painted; lets handleResize repaint synchronously after a real resize. */
   private hasRenderedOnce = false;
+
+  // Progressive initial build (loading indicator) — same pattern as
+  // BuildScene: the first updateProjectData() hands off to
+  // runInitialBuildProgressively() instead of blocking on one synchronous
+  // rebuild. Coarse steps only: buildProjectHouse builds the house AND all
+  // props in a single monolithic call, so per-item chunking would mean
+  // splitting that shared builder — the honest split here is by build stage
+  // (world/colliders → house+props → first frame).
+  private initialBuildDone = false;
+  private initialBuildInProgress = false;
+  /** While true, updateProjectData() applies cheap state but skips the heavy rebuild (refs are still recorded). */
+  private initialBuildSkipHeavy = false;
+  private initialBuildPromise: Promise<void> | null = null;
+  private pendingInitialArgs: { derived: DerivedProjectModel; struct: StructuralReport } | null = null;
   private contextLost = false;
   private lastEmittedState = "";
   private readonly reducedMotion =
@@ -696,6 +714,18 @@ export class WalkScene {
   }
 
   public updateProjectData(derived: DerivedProjectModel, struct: StructuralReport): void {
+    // Progressive initial build: the very first call must not block the main
+    // thread with a full synchronous rebuild (house + every HD furniture
+    // model in one task = black canvas, no indicator). Hand the args to the
+    // chunked runner instead; calls arriving while it runs are remembered
+    // as pending args and applied when it finishes.
+    if (!this.initialBuildDone && !this.initialBuildSkipHeavy) {
+      this.pendingInitialArgs = { derived, struct };
+      if (!this.initialBuildPromise) {
+        this.initialBuildPromise = this.runInitialBuildProgressively();
+      }
+      return;
+    }
     this.derived = derived;
     this.struct = struct;
     const { project } = derived;
@@ -835,7 +865,7 @@ export class WalkScene {
           hvac: l.hvac,
         })),
       };
-      this.refreshWalkWorldAndHouse();
+      if (!this.initialBuildSkipHeavy) this.refreshWalkWorldAndHouse();
     }
     this.requestRender();
   }
@@ -855,6 +885,126 @@ export class WalkScene {
     }));
     const nextProj: Project = { ...baseProj, levels: nextLevels };
     return { ...this.derived, project: nextProj };
+  }
+
+  /**
+   * Read the pending initial args. A method call (rather than a direct field
+   * read) is deliberate: after `pendingInitialArgs = null` in the runner,
+   * TS narrows a direct read to `null`/`never` in the same scope.
+   */
+  private getPendingInitialArgs(): { derived: DerivedProjectModel; struct: StructuralReport } | null {
+    return this.pendingInitialArgs;
+  }
+
+  /**
+   * Progressive initial build for Walk mode (coarse real steps — see the
+   * field comment above for why this is stage-level, not per-item).
+   * Same restart rules as BuildScene (max 4 iterations on project change).
+   */
+  private async runInitialBuildProgressively(): Promise<void> {
+    const startedAt = typeof performance !== "undefined" ? performance.now() : 0;
+    const store = useSceneLoadingStore.getState();
+    let iterations = 0;
+    try {
+      while (!this.disposed) {
+        const args = this.pendingInitialArgs;
+        if (!args) break;
+        this.pendingInitialArgs = null;
+        iterations += 1;
+        this.initialBuildInProgress = true;
+
+        // Cheap state first (sky, env map, palette) — the heavy rebuild is
+        // skipped here but its refs are recorded, so the steps below build
+        // exactly these args.
+        this.initialBuildSkipHeavy = true;
+        this.updateProjectData(args.derived, args.struct);
+        this.initialBuildSkipHeavy = false;
+
+        const plan = planWalkSteps(args.derived.project);
+        store.start({ total: plan.totalSteps });
+        // Let React paint the overlay before the first heavy step runs.
+        await yieldToPaint();
+        if (this.disposed) break;
+
+        store.setPhase("structure", "Menyiapkan dunia");
+        const eff = this.getEffectiveDerived();
+        this.ctrl.rebuildColliders(eff.project);
+        this.debugOverlay.rebuildWorld(this.ctrl.world);
+        store.advance();
+        await yieldToPaint();
+        if (this.disposed) break;
+
+        store.setPhase("furniture", "Membangun rumah & furnitur");
+        this.rebuildHouseAndLights(eff, args.struct);
+        store.advance();
+        await yieldToPaint();
+        if (this.disposed) break;
+
+        // The overlay hides only after a frame of the finished scene really
+        // rendered — not merely after the build calls returned.
+        store.setPhase("ready", "Menyiapkan tampilan");
+        await this.waitForFirstFrame();
+        store.advance();
+
+        // Read through a method: TS narrows this field to null after the
+        // `= null` at the top of this iteration, so a direct read here would
+        // (wrongly) type as never.
+        const pending = this.getPendingInitialArgs();
+        const needsRebuild =
+          pending !== null &&
+          (pending.derived !== args.derived || pending.struct !== args.struct) &&
+          iterations < 4;
+        if (!needsRebuild) break;
+        // Loop: rebuild progressively with the newer args.
+      }
+      if (this.disposed) {
+        store.reset();
+        return;
+      }
+      this.initialBuildInProgress = false;
+      this.initialBuildDone = true;
+      // Apply anything that arrived meanwhile (cheap state, or a bounded
+      // synchronous rebuild if the project changed past the iteration cap).
+      const pending = this.getPendingInitialArgs();
+      this.pendingInitialArgs = null;
+      if (pending) {
+        this.updateProjectData(pending.derived, pending.struct);
+      } else {
+        this.requestRender();
+      }
+      store.complete();
+      if (process.env.NODE_ENV === "development") {
+        const ms = Math.round((typeof performance !== "undefined" ? performance.now() : 0) - startedAt);
+        console.debug(`[Gomahan] Walk scene awal selesai dalam ${ms} ms (${iterations} build).`);
+      }
+    } catch (err) {
+      this.initialBuildInProgress = false;
+      this.initialBuildSkipHeavy = false;
+      const message = err instanceof Error ? err.message : "Gagal memuat Walk Mode 3D.";
+      store.fail(message);
+      this.actions.onLoadError?.(message);
+    }
+  }
+
+  /** Same first-frame wait as BuildScene (see there). */
+  private waitForFirstFrame(): Promise<void> {
+    this.hasRenderedOnce = false;
+    this.requestRender();
+    const startedAt = typeof performance !== "undefined" ? performance.now() : 0;
+    return new Promise((resolve) => {
+      const check = () => {
+        const timedOut =
+          typeof performance !== "undefined" && performance.now() - startedAt > 3000;
+        if (this.disposed || this.hasRenderedOnce || timedOut) {
+          resolve();
+          return;
+        }
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(check);
+        else setTimeout(check, 16);
+      };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(check);
+      else setTimeout(check, 16);
+    });
   }
 
   private refreshWalkWorldAndHouse(): void {

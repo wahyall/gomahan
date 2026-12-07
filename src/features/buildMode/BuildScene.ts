@@ -40,6 +40,7 @@ import type {
   LightFixture,
   LightType,
   Opening,
+  PeilConfig,
   RoofType,
   Room,
   Stair,
@@ -72,6 +73,14 @@ import {
   type WallCutawayRecord,
 } from "@/lib/scene/projectHouseBuilder";
 import { buildFurnitureMesh, buildHvacMesh, buildLightFixtureMesh } from "@/lib/scene/propsBuilder";
+import { useSceneLoadingStore } from "@/lib/store/sceneLoadingStore";
+import {
+  furnitureStepDetail,
+  hvacStepDetail,
+  lightStepDetail,
+  planBuildSteps,
+  yieldToPaint,
+} from "@/lib/scene/sceneLoadingPlan";
 import type { SelectionTarget, ViewState } from "@/lib/store/useStudioStore";
 import type { StructuralReport } from "@/lib/structure/sniEngine";
 
@@ -94,6 +103,8 @@ export interface BuildSceneActions {
   onPreviewHud: (hud: { label: string; valid: boolean } | null) => void;
   onEyedropCatalog: (catalogId: string, swatchHex?: string | null) => void;
   onStats?: (stats: BuildSceneStats) => void;
+  /** Progressive initial build failed — workspace shows the message as a WebGL error. */
+  onLoadError?: (message: string) => void;
   // Direct Single-Source-of-Truth Project Mutations
   onAddWall: (lv: 0 | 1, wall: Wall) => void;
   onAddRoomAndWalls: (lv: 0 | 1, walls: Wall[], room?: Room) => void;
@@ -125,6 +136,22 @@ export interface BuildSceneActions {
   onDeletePool: (poolId: string) => void;
   onSetTerrainHeights: (heights: number[]) => void;
   onPlacementCommitted?: (tool: BuildToolId, keepTool: boolean) => void;
+}
+
+/**
+ * Shared mutable state for one props sync pass. The synchronous
+ * `syncPropsIncremental()` (used for edits) and the chunked
+ * `buildPropsProgressively()` (used for the initial load) run the exact same
+ * per-item helpers over the same context, so a chunked initial build ends in
+ * the identical scene as the synchronous one.
+ */
+interface PropsSyncContext {
+  showProps: boolean;
+  peilKey: string;
+  desiredKeys: Set<string>;
+  decalSpecsByLevel: [ContactDecalSpec[], ContactDecalSpec[]];
+  propsMutated: boolean;
+  disposePropKey: (key: string) => void;
 }
 
 export interface BuildViewOptions {
@@ -543,6 +570,26 @@ export class BuildScene {
   private lastFrameMs = performance.now();
   private fpsSamples: number[] = [];
   private disposed = false;
+
+  // Progressive initial build (loading indicator): the first
+  // updateProjectData() must not block the main thread with one long
+  // synchronous rebuild — it hands off to runInitialBuildProgressively(),
+  // which builds the scene in steps with yields so React can paint the
+  // progress overlay between steps.
+  private initialBuildDone = false;
+  private initialBuildInProgress = false;
+  /** While true, updateProjectData() applies cheap state but skips the heavy rebuild calls (refs are still recorded). */
+  private initialBuildSkipHeavy = false;
+  private initialBuildPromise: Promise<void> | null = null;
+  private pendingInitialArgs: {
+    derived: DerivedProjectModel;
+    struct: StructuralReport;
+    selected: SelectionTarget;
+    studioView?: ViewState;
+    lighting?: LightingSimulationResult;
+    airflow?: AirflowSimulationResult;
+    flood?: FloodSimulationResult;
+  } | null = null;
 
   private readonly onResizeBound = () => this.handleResize();
   private readonly onVisibilityBound = () => this.handleVisibility();
@@ -1582,6 +1629,19 @@ transformed.y = rainY;`,
     airflow?: AirflowSimulationResult,
     flood?: FloodSimulationResult,
   ): void {
+    // Progressive initial build: the very first call must not block the main
+    // thread with a full synchronous rebuild (house + every HD furniture
+    // model in one task = black canvas, no indicator). Hand the args to the
+    // chunked runner instead; it applies them itself (cheap state first,
+    // then build steps with yields). Calls that arrive while it runs are
+    // remembered as pending args and applied when it finishes.
+    if (!this.initialBuildDone && !this.initialBuildSkipHeavy) {
+      this.pendingInitialArgs = { derived, struct, selected, studioView, lighting, airflow, flood };
+      if (!this.initialBuildPromise) {
+        this.initialBuildPromise = this.runInitialBuildProgressively();
+      }
+      return;
+    }
     this.derived = derived;
     this.struct = struct;
     this.selected = selected;
@@ -1857,15 +1917,17 @@ transformed.y = rainY;`,
           hiddenParts: svHidden,
         },
       );
-      if (previewRoofType) {
-        const previewProject = {
-          ...project,
-          systems: { ...project.systems, roofType: previewRoofType },
-        };
-        const previewRoof = computeRoofMetrics(previewProject);
-        this.rebuildFromProject({ ...derived, project: previewProject, roof: previewRoof }, struct);
-      } else {
-        this.rebuildFromProject(derived, struct);
+      if (!this.initialBuildSkipHeavy) {
+        if (previewRoofType) {
+          const previewProject = {
+            ...project,
+            systems: { ...project.systems, roofType: previewRoofType },
+          };
+          const previewRoof = computeRoofMetrics(previewProject);
+          this.rebuildFromProject({ ...derived, project: previewProject, roof: previewRoof }, struct);
+        } else {
+          this.rebuildFromProject(derived, struct);
+        }
       }
       this.lastWireframe = null;
     }
@@ -1898,7 +1960,7 @@ transformed.y = rainY;`,
           hvac: l.hvac,
         })),
       };
-      this.syncPropsIncremental(derived);
+      if (!this.initialBuildSkipHeavy) this.syncPropsIncremental(derived);
       this.lastWireframe = null;
     }
 
@@ -1944,7 +2006,7 @@ transformed.y = rainY;`,
         lights: project.levels.map((l) => l.lights),
         hvac: project.levels.map((l) => l.hvac),
       };
-      this.rebuildSimOverlays();
+      if (!this.initialBuildSkipHeavy) this.rebuildSimOverlays();
     }
 
     const wf = this.studioView?.wireframe ?? false;
@@ -2257,6 +2319,181 @@ transformed.y = rainY;`,
   }
 
   private syncPropsIncremental(derived: DerivedProjectModel): void {
+    const ctx = this.createPropsSyncContext(derived);
+    if (ctx.showProps) {
+      const peil = derived.project.site.peil;
+      for (const lv of derived.project.levels) {
+        const lvIdx = (lv.index === 1 ? 1 : 0) as 0 | 1;
+        const targetGroup = this.propLevelRoots[lvIdx];
+
+        for (const f of lv.furniture) this.syncFurnitureItem(ctx, f, lvIdx, peil, targetGroup);
+
+        for (const hv of lv.hvac) this.syncHvacItem(ctx, hv, lvIdx, targetGroup);
+
+        for (const l of lv.lights) this.syncLightItem(ctx, l, lvIdx, lv.height, targetGroup);
+      }
+    }
+
+    this.finishPropsSync(derived, ctx);
+  }
+
+  /**
+   * Read the pending initial args. A method call (rather than a direct field
+   * read) is deliberate: after `pendingInitialArgs = null` in the runner,
+   * TS narrows a direct read to `null`/`never` in the same scope.
+   */
+  private getPendingInitialArgs(): {
+    derived: DerivedProjectModel;
+    struct: StructuralReport;
+    selected: SelectionTarget;
+    studioView?: ViewState;
+    lighting?: LightingSimulationResult;
+    airflow?: AirflowSimulationResult;
+    flood?: FloodSimulationResult;
+  } | null {
+    return this.pendingInitialArgs;
+  }
+
+  /**
+   * Progressive initial build: build the scene in reported steps with a
+   * yield between steps, so the loading overlay can paint real progress.
+   * Triggered by the first `updateProjectData()` call; later edits keep the
+   * fast synchronous path (`rebuildFromProject` / `syncPropsIncremental`).
+   *
+   * If the project changes while the initial build is running (e.g. the
+   * IndexedDB autosave lands right after mount), the build restarts
+   * progressively with the new args — at most 4 iterations, after which the
+   * remaining diff is applied with one final synchronous update.
+   */
+  private async runInitialBuildProgressively(): Promise<void> {
+    const startedAt = typeof performance !== "undefined" ? performance.now() : 0;
+    const store = useSceneLoadingStore.getState();
+    let iterations = 0;
+    try {
+      while (!this.disposed) {
+        const args = this.pendingInitialArgs;
+        if (!args) break;
+        this.pendingInitialArgs = null;
+        iterations += 1;
+        this.initialBuildInProgress = true;
+
+        // Cheap state first (sky, env map, palette) — heavy rebuild calls
+        // are skipped here but their refs are recorded, so the steps below
+        // build exactly these args and later edits diff correctly.
+        this.initialBuildSkipHeavy = true;
+        this.updateProjectData(
+          args.derived,
+          args.struct,
+          args.selected,
+          args.studioView,
+          args.lighting,
+          args.airflow,
+          args.flood,
+        );
+        this.initialBuildSkipHeavy = false;
+
+        const plan = planBuildSteps(args.derived.project);
+        store.start({ total: plan.totalSteps });
+        // Let React paint the overlay before the first heavy step runs.
+        await yieldToPaint();
+        if (this.disposed) break;
+
+        store.setPhase("structure", "Struktur rumah");
+        this.rebuildFromProject(args.derived, args.struct);
+        store.advance();
+        await yieldToPaint();
+        if (this.disposed) break;
+
+        await this.buildPropsProgressively(args.derived);
+        if (this.disposed) break;
+
+        store.setPhase("finishing", "Simulasi cahaya & udara");
+        this.rebuildSimOverlays();
+        store.advance();
+        await yieldToPaint();
+        if (this.disposed) break;
+
+        // The overlay hides only after a frame of the finished scene really
+        // rendered — not merely after the build calls returned.
+        store.setPhase("ready", "Menyiapkan tampilan");
+        await this.waitForFirstFrame();
+        store.advance();
+
+        // Read through a method: TS narrows this field to null after the
+        // `= null` at the top of this iteration, so a direct read here would
+        // (wrongly) type as never.
+        const pending = this.getPendingInitialArgs();
+        const needsRebuild =
+          pending !== null &&
+          (pending.derived !== args.derived || pending.struct !== args.struct) &&
+          iterations < 4;
+        if (!needsRebuild) break;
+        // Loop: rebuild progressively with the newer args.
+      }
+      if (this.disposed) {
+        store.reset();
+        return;
+      }
+      this.initialBuildInProgress = false;
+      this.initialBuildDone = true;
+      // Apply anything that arrived meanwhile (cheap state, or a bounded
+      // synchronous rebuild if the project changed past the iteration cap).
+      const pending = this.getPendingInitialArgs();
+      this.pendingInitialArgs = null;
+      if (pending) {
+        this.updateProjectData(
+          pending.derived,
+          pending.struct,
+          pending.selected,
+          pending.studioView,
+          pending.lighting,
+          pending.airflow,
+          pending.flood,
+        );
+      } else {
+        this.requestRender();
+      }
+      store.complete();
+      if (process.env.NODE_ENV === "development") {
+        const ms = Math.round((typeof performance !== "undefined" ? performance.now() : 0) - startedAt);
+        console.debug(`[Gomahan] Scene awal selesai dalam ${ms} ms (${iterations} build).`);
+      }
+    } catch (err) {
+      this.initialBuildInProgress = false;
+      this.initialBuildSkipHeavy = false;
+      const message = err instanceof Error ? err.message : "Gagal memuat scene 3D.";
+      store.fail(message);
+      this.actions.onLoadError?.(message);
+    }
+  }
+
+  /**
+   * Request one frame of the freshly built scene and resolve once the render
+   * loop actually drew it. Falls back to resolving after 3 s (hidden tab,
+   * lost context) so the overlay can never get stuck.
+   */
+  private waitForFirstFrame(): Promise<void> {
+    this.hasRenderedOnce = false;
+    this.requestRender();
+    const startedAt = typeof performance !== "undefined" ? performance.now() : 0;
+    return new Promise((resolve) => {
+      const check = () => {
+        const timedOut =
+          typeof performance !== "undefined" && performance.now() - startedAt > 3000;
+        if (this.disposed || this.hasRenderedOnce || timedOut) {
+          resolve();
+          return;
+        }
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(check);
+        else setTimeout(check, 16);
+      };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(check);
+      else setTimeout(check, 16);
+    });
+  }
+
+  /** Shared setup for one props sync pass (see PropsSyncContext). */
+  private createPropsSyncContext(derived: DerivedProjectModel): PropsSyncContext {
     const { project } = derived;
     const peil = project.site.peil;
     const lt1Y = peil.floor1PeilM;
@@ -2270,99 +2507,124 @@ transformed.y = rainY;`,
     const showProps = stage === 0 || stage >= 9;
     this.propsContainer.visible = showProps;
 
-    const desiredKeys = new Set<string>();
-    let propsMutated = false;
-
-    const disposePropKey = (key: string) => {
-      const existing = this.propEntries.get(key);
-      if (!existing) return;
-      this.propLevelRoots[existing.lvIdx].remove(existing.root);
-      for (const r of existing.resources) disposeResource(r);
-      this.propEntries.delete(key);
-      propsMutated = true;
+    const ctx: PropsSyncContext = {
+      showProps,
+      peilKey: `${peil.floor1PeilM.toFixed(3)}:${peil.carportPeilM.toFixed(3)}:${peil.terracePeilM.toFixed(3)}`,
+      desiredKeys: new Set<string>(),
+      decalSpecsByLevel: [[], []],
+      propsMutated: false,
+      disposePropKey: (key: string) => {
+        const existing = this.propEntries.get(key);
+        if (!existing) return;
+        this.propLevelRoots[existing.lvIdx].remove(existing.root);
+        for (const r of existing.resources) disposeResource(r);
+        this.propEntries.delete(key);
+        ctx.propsMutated = true;
+      },
     };
+    return ctx;
+  }
 
-    const decalSpecsByLevel: [ContactDecalSpec[], ContactDecalSpec[]] = [[], []];
-
-    if (showProps) {
-      const peilKey = `${peil.floor1PeilM.toFixed(3)}:${peil.carportPeilM.toFixed(3)}:${peil.terracePeilM.toFixed(3)}`;
-      for (const lv of project.levels) {
-        const lvIdx = (lv.index === 1 ? 1 : 0) as 0 | 1;
-        const targetGroup = this.propLevelRoots[lvIdx];
-
-        for (const f of lv.furniture) {
-          const key = `furn:${lvIdx}:${f.id}`;
-          desiredKeys.add(key);
-          const sig = `${f.catalogId}|${f.name}|${f.colorHex}|${f.accentHex ?? ""}|${f.position.x.toFixed(3)},${f.position.y.toFixed(3)},${f.position.z.toFixed(3)}|${f.rotationY.toFixed(4)}|${f.size.x.toFixed(3)},${f.size.y.toFixed(3)},${f.size.z.toFixed(3)}|${peilKey}`;
-          const prev = this.propEntries.get(key);
-          if (prev && prev.sig === sig) {
-            decalSpecsByLevel[lvIdx].push({
-              id: f.id,
-              x: prev.root.position.x,
-              y: prev.root.position.y,
-              z: prev.root.position.z,
-              w: f.catalogId === "motorbike" ? 0.65 : f.size.x,
-              d: f.size.z,
-              rotY: f.rotationY,
-            });
-            continue;
-          }
-          if (prev) disposePropKey(key);
-          const res: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
-          const root = buildProjectFurnitureObject(f, lvIdx, peil, this.palette, res);
-          targetGroup.add(root);
-          this.propEntries.set(key, { sig, lvIdx, root, resources: res, fanBlades: [] });
-          propsMutated = true;
-          decalSpecsByLevel[lvIdx].push({
-            id: f.id,
-            x: root.position.x,
-            y: root.position.y,
-            z: root.position.z,
-            w: f.catalogId === "motorbike" ? 0.65 : f.size.x,
-            d: f.size.z,
-            rotY: f.rotationY,
-          });
-        }
-
-        for (const hv of lv.hvac) {
-          const key = `hvac:${lvIdx}:${hv.id}`;
-          desiredKeys.add(key);
-          const sig = `${hv.type}|${hv.name}|${hv.on}|${hv.speedLevel}|${hv.position.x.toFixed(3)},${hv.position.y.toFixed(3)},${hv.position.z.toFixed(3)}|${hv.rotationY.toFixed(4)}`;
-          const prev = this.propEntries.get(key);
-          if (prev && prev.sig === sig) continue;
-          if (prev) disposePropKey(key);
-          const res: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
-          const fans: THREE.Object3D[] = [];
-          const root = buildProjectHvacObject(hv, lvIdx, this.palette, res, fans);
-          targetGroup.add(root);
-          this.propEntries.set(key, { sig, lvIdx, root, resources: res, fanBlades: fans });
-          propsMutated = true;
-        }
-
-        for (const l of lv.lights) {
-          const key = `light:${lvIdx}:${l.id}`;
-          desiredKeys.add(key);
-          const sig = `${l.type}|${l.name}|${l.on}|${l.lumens}|${l.colorTempK}|${l.dimmer}|${lv.height.toFixed(2)}|${l.position.x.toFixed(3)},${l.position.y.toFixed(3)},${l.position.z.toFixed(3)}|${(l.rotationY ?? 0).toFixed(4)}`;
-          const prev = this.propEntries.get(key);
-          if (prev && prev.sig === sig) continue;
-          if (prev) disposePropKey(key);
-          const res: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
-          const root = buildProjectLightObject(l, lvIdx, lv.height, this.palette, res, false);
-          targetGroup.add(root);
-          this.propEntries.set(key, { sig, lvIdx, root, resources: res, fanBlades: [] });
-          propsMutated = true;
-        }
-      }
+  /**
+   * Sync one furniture item (sig-skip identical to the old inline loop).
+   * Returns true when the item was actually (re)built — the progressive
+   * path only advances progress + yields for real work.
+   */
+  private syncFurnitureItem(
+    ctx: PropsSyncContext,
+    f: FurnitureItem,
+    lvIdx: 0 | 1,
+    peil: PeilConfig,
+    targetGroup: THREE.Group,
+  ): boolean {
+    const key = `furn:${lvIdx}:${f.id}`;
+    ctx.desiredKeys.add(key);
+    const sig = `${f.catalogId}|${f.name}|${f.colorHex}|${f.accentHex ?? ""}|${f.position.x.toFixed(3)},${f.position.y.toFixed(3)},${f.position.z.toFixed(3)}|${f.rotationY.toFixed(4)}|${f.size.x.toFixed(3)},${f.size.y.toFixed(3)},${f.size.z.toFixed(3)}|${ctx.peilKey}`;
+    const prev = this.propEntries.get(key);
+    if (prev && prev.sig === sig) {
+      ctx.decalSpecsByLevel[lvIdx].push({
+        id: f.id,
+        x: prev.root.position.x,
+        y: prev.root.position.y,
+        z: prev.root.position.z,
+        w: f.catalogId === "motorbike" ? 0.65 : f.size.x,
+        d: f.size.z,
+        rotY: f.rotationY,
+      });
+      return false;
     }
+    if (prev) ctx.disposePropKey(key);
+    const res: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
+    const root = buildProjectFurnitureObject(f, lvIdx, peil, this.palette, res);
+    targetGroup.add(root);
+    this.propEntries.set(key, { sig, lvIdx, root, resources: res, fanBlades: [] });
+    ctx.propsMutated = true;
+    ctx.decalSpecsByLevel[lvIdx].push({
+      id: f.id,
+      x: root.position.x,
+      y: root.position.y,
+      z: root.position.z,
+      w: f.catalogId === "motorbike" ? 0.65 : f.size.x,
+      d: f.size.z,
+      rotY: f.rotationY,
+    });
+    return true;
+  }
 
+  /** Sync one HVAC unit (sig-skip identical to the old inline loop). */
+  private syncHvacItem(
+    ctx: PropsSyncContext,
+    hv: HvacUnit,
+    lvIdx: 0 | 1,
+    targetGroup: THREE.Group,
+  ): boolean {
+    const key = `hvac:${lvIdx}:${hv.id}`;
+    ctx.desiredKeys.add(key);
+    const sig = `${hv.type}|${hv.name}|${hv.on}|${hv.speedLevel}|${hv.position.x.toFixed(3)},${hv.position.y.toFixed(3)},${hv.position.z.toFixed(3)}|${hv.rotationY.toFixed(4)}`;
+    const prev = this.propEntries.get(key);
+    if (prev && prev.sig === sig) return false;
+    if (prev) ctx.disposePropKey(key);
+    const res: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
+    const fans: THREE.Object3D[] = [];
+    const root = buildProjectHvacObject(hv, lvIdx, this.palette, res, fans);
+    targetGroup.add(root);
+    this.propEntries.set(key, { sig, lvIdx, root, resources: res, fanBlades: fans });
+    ctx.propsMutated = true;
+    return true;
+  }
+
+  /** Sync one light fixture (sig-skip identical to the old inline loop). */
+  private syncLightItem(
+    ctx: PropsSyncContext,
+    l: LightFixture,
+    lvIdx: 0 | 1,
+    levelHeight: number,
+    targetGroup: THREE.Group,
+  ): boolean {
+    const key = `light:${lvIdx}:${l.id}`;
+    ctx.desiredKeys.add(key);
+    const sig = `${l.type}|${l.name}|${l.on}|${l.lumens}|${l.colorTempK}|${l.dimmer}|${levelHeight.toFixed(2)}|${l.position.x.toFixed(3)},${l.position.y.toFixed(3)},${l.position.z.toFixed(3)}|${(l.rotationY ?? 0).toFixed(4)}`;
+    const prev = this.propEntries.get(key);
+    if (prev && prev.sig === sig) return false;
+    if (prev) ctx.disposePropKey(key);
+    const res: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
+    const root = buildProjectLightObject(l, lvIdx, levelHeight, this.palette, res, false);
+    targetGroup.add(root);
+    this.propEntries.set(key, { sig, lvIdx, root, resources: res, fanBlades: [] });
+    ctx.propsMutated = true;
+    return true;
+  }
+
+  /** Tail of a props sync pass: light pool, stale-key pruning, contact decals, shader prewarm. */
+  private finishPropsSync(derived: DerivedProjectModel, ctx: PropsSyncContext): void {
     this.updateLightPool(derived);
 
     for (const key of [...this.propEntries.keys()]) {
-      if (!desiredKeys.has(key)) disposePropKey(key);
+      if (!ctx.desiredKeys.has(key)) ctx.disposePropKey(key);
     }
 
     // Layer 3 Baked AO: Rebuild 1 instanced contact AO decal mesh per level when props changed
-    if (propsMutated || !this.contactDecalMeshes[0] && decalSpecsByLevel[0].length > 0) {
+    if (ctx.propsMutated || !this.contactDecalMeshes[0] && ctx.decalSpecsByLevel[0].length > 0) {
       this.contactDecalIndexMap.clear();
       for (const lvIdx of [0, 1] as const) {
         const old = this.contactDecalMeshes[lvIdx];
@@ -2374,14 +2636,14 @@ transformed.y = rainY;`,
         for (const g of this.contactDecalResources[lvIdx]) disposeGeometry(g);
         this.contactDecalResources[lvIdx] = [];
 
-        const specs = decalSpecsByLevel[lvIdx];
+        const specs = ctx.decalSpecsByLevel[lvIdx];
         const im = buildInstancedContactDecals(specs, this.contactShadowMat, this.contactDecalResources[lvIdx]);
         if (im) {
           this.propLevelRoots[lvIdx].add(im);
           this.contactDecalMeshes[lvIdx] = im;
           specs.forEach((sp, idx) => {
             const ent = this.propEntries.get(`furn:${lvIdx}:${sp.id}`);
-            const fItem = project.levels[lvIdx]?.furniture.find((x) => x.id === sp.id);
+            const fItem = derived.project.levels[lvIdx]?.furniture.find((x) => x.id === sp.id);
             const yRenderOffset = ent && fItem ? ent.root.position.y - fItem.position.y : 0;
             this.contactDecalIndexMap.set(sp.id, { lvIdx, index: idx, w: sp.w, d: sp.d, yRenderOffset });
           });
@@ -2395,6 +2657,55 @@ transformed.y = rainY;`,
     // OPT-02/OPT-05: once the full house exists, pre-compile both macro shader
     // variants (clipped/lit and unclipped/day) so later toggles never hitch.
     this.prewarmShaderVariants();
+  }
+
+  /**
+   * Chunked version of `syncPropsIncremental` for the initial load: one
+   * reported step per (re)built item, with a yield after each, so the
+   * loading overlay paints real progress. Items whose sig already matches
+   * are skipped without a step (no work = no progress). Ends in the exact
+   * same scene as the synchronous path (same helpers, same tail).
+   */
+  private async buildPropsProgressively(derived: DerivedProjectModel): Promise<void> {
+    const store = useSceneLoadingStore.getState();
+    const ctx = this.createPropsSyncContext(derived);
+    if (ctx.showProps) {
+      const peil = derived.project.site.peil;
+      store.setPhase("furniture", "Furnitur");
+      for (const lv of derived.project.levels) {
+        if (this.disposed) return;
+        const lvIdx = (lv.index === 1 ? 1 : 0) as 0 | 1;
+        const targetGroup = this.propLevelRoots[lvIdx];
+        for (const f of lv.furniture) {
+          if (this.disposed) return;
+          if (this.syncFurnitureItem(ctx, f, lvIdx, peil, targetGroup)) {
+            store.advance(`Memuat ${furnitureStepDetail(f)}`);
+            await yieldToPaint();
+          }
+        }
+      }
+      store.setPhase("lights", "Lampu & HVAC");
+      for (const lv of derived.project.levels) {
+        if (this.disposed) return;
+        const lvIdx = (lv.index === 1 ? 1 : 0) as 0 | 1;
+        const targetGroup = this.propLevelRoots[lvIdx];
+        for (const hv of lv.hvac) {
+          if (this.disposed) return;
+          if (this.syncHvacItem(ctx, hv, lvIdx, targetGroup)) {
+            store.advance(`Memasang ${hvacStepDetail(hv)}`);
+            await yieldToPaint();
+          }
+        }
+        for (const l of lv.lights) {
+          if (this.disposed) return;
+          if (this.syncLightItem(ctx, l, lvIdx, lv.height, targetGroup)) {
+            store.advance(`Memasang ${lightStepDetail(l)}`);
+            await yieldToPaint();
+          }
+        }
+      }
+    }
+    this.finishPropsSync(derived, ctx);
   }
 
   private updateLightPool(derived: DerivedProjectModel): void {

@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
+import { SceneLoadingOverlay } from "@/components/build/SceneLoadingOverlay";
 import { StudioSidePanel } from "@/components/build/StudioSidePanel";
 import { PartInfoPanel } from "@/components/panels/PartInfoPanel";
 import { MobileBuildHud } from "@/components/mobile/MobileBuildHud";
@@ -416,6 +417,7 @@ export function BuildWorkspace({
           toast.info("Item disalin dari viewport.");
         },
         onStats: (snap) => setStats(snap),
+        onLoadError: (msg) => setWebglError(msg),
         onAddWall: (lv, w) => st.addWall(lv, w),
         onAddRoomAndWalls: (lv, ws, r) => st.addRoomAndWalls(lv, ws, r),
         onUpdateWall: (lv, id, p) => st.updateWall(lv, id, p),
@@ -846,6 +848,8 @@ export function BuildWorkspace({
             ref={canvasRef}
             className={cn("viewport-canvas touch-none h-full w-full flex-1", activeTool === "select" ? "cursor-pointer" : "cursor-crosshair")}
           />
+
+          <SceneLoadingOverlay />
 
           {webglError && (
             <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#111418]/95 p-6 text-center">
