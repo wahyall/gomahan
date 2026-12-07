@@ -2560,7 +2560,7 @@ export function buildProjectHouse(
           x: mesh.position.x,
           y: mesh.position.y,
           z: mesh.position.z,
-          w: f.catalogId === "motorbike" ? 0.65 : f.size.x,
+          w: f.size.x,
           d: f.size.z,
           rotY: f.rotationY,
         });
