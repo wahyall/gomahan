@@ -15,7 +15,28 @@ function Furniture({ item }: { item: FurnitureItem }) {
   return (
     <g transform={`translate(${item.position.x * scale} ${-item.position.z * scale}) rotate(${item.rotationY * 180 / Math.PI})`}>
       <svg x={-w / 2} y={-h / 2} width={w} height={h} viewBox="0 0 100 100" preserveAspectRatio="none" stroke="#39474c" strokeOpacity={0.4} strokeWidth={1.6}>
-        {cat === "plant" ? (
+        {item.catalogId === "timber_screen" ? (
+          <g fill={item.colorHex} stroke="none">
+            <rect width="100" height="100" fill="#e0bc8b" />
+            {Array.from({ length: 25 }, (_, i) => <rect key={i} x={i * 4} width="2" height="100" />)}
+          </g>
+        ) : item.catalogId === "tv_console" ? (
+          <>
+            <rect width="100" height="100" rx="3" fill={item.colorHex} />
+            <rect x="9" y="40" width="82" height="20" rx="2" fill="#16232b" />
+            <path d="M10 39 H90" stroke="#92c3db" strokeOpacity="1" strokeWidth="5" />
+          </>
+        ) : item.catalogId === "dining_table" ? (
+          <>
+            {[0, 75].flatMap(y => [10, 60].map(x =>
+              <rect key={x + y} x={x} y={y} width="30" height="25" rx="5" fill="#fbf5e9" />
+            ))}
+            <rect x="1" y="26" width="98" height="48" rx="5" fill={item.colorHex} />
+            {[36, 64].flatMap(y => [25, 75].map(x =>
+              <ellipse key={x + y} cx={x} cy={y} rx="11" ry="9" fill="#fffdf7" />
+            ))}
+          </>
+        ) : cat === "plant" ? (
           <g fill="#40734a">
             {Array.from({ length: 8 }, (_, i) => (
               <ellipse key={i} cx="50" cy="27" rx="15" ry="26" transform={`rotate(${45 * i} 50 50)`} fill={i % 2 ? "#4d8547" : "#316440"} />
@@ -45,7 +66,7 @@ function Furniture({ item }: { item: FurnitureItem }) {
         ) : (
           <>
             <rect width="100" height="100" rx={seat ? 10 : 3} fill={seat ? "#8194a3" : item.colorHex} />
-            {seat && [9, 51].map(x => <rect key={x} x={x} y="19" width="40" height="77" rx="6" fill="#b3c1c9" />)}
+            {seat && [9, 51].map(x => <rect key={x} x={x} y="4" width="40" height="77" rx="6" fill="#b3c1c9" />)}
             {item.catalogId === "kitchen_l" && <rect x="14" y="22" width="23" height="60" rx="5" fill="#b1bdc4" />}
           </>
         )}
@@ -105,10 +126,15 @@ export function FurnishedPlan({ derived }: { derived: DerivedProjectModel }) {
         {floor.furniture.map(f => <Furniture key={f.id} item={f} />)}
         {floor.walls.map(wall => <Partition key={wall.id} wall={wall} />)}
       </g>
+      {floor.furniture.filter(f => f.catalogId === "timber_screen").map(f => (
+        <text key={f.id} transform={`translate(${f.position.x * scale} ${-f.position.z * scale}) rotate(${f.rotationY * 180 / Math.PI})`}
+          y={-8} textAnchor="middle" fontSize="11" fontWeight="600" fill="#774825">Sekat kayu</text>
+      ))}
       {derived.floors[0]?.rooms.map(({ room, centroid }) => {
+        const labelZ = room.program === "dining" ? Math.max(...room.polygon.map(p => p.z)) - 0.29 : centroid.z;
         const width = room.name.length * 7 + 12;
         return (
-          <g key={room.id} transform={`translate(${centroid.x * scale} ${-centroid.z * scale})`}>
+          <g key={room.id} transform={`translate(${centroid.x * scale} ${-labelZ * scale})`}>
             <rect x={-width / 2} y="-11" width={width} height="22" rx="5" fill="#101a21" fillOpacity={0.9} />
             <text textAnchor="middle" y="4.5" fontSize="13" fontWeight="600" fill="white">{room.name}</text>
           </g>

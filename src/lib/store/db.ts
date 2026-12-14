@@ -1,4 +1,4 @@
-import { createLotProject } from "@/lib/model/lotProjects";
+import { createLotProject, refreshGardenTemplate } from "@/lib/model/lotProjects";
 import { parseVersionedProjectSave } from "@/lib/model/schema";
 import Dexie, { type Table } from "dexie";
 import type { Project } from "@/lib/model/types";
@@ -121,7 +121,7 @@ export async function switchLot(current: Project, width: number): Promise<Projec
     if (saved) {
       const parsed = parseVersionedProjectSave(saved.data);
       if (parsed.status === "invalid") throw new Error(parsed.message);
-      next = parsed.data;
+      next = refreshGardenTemplate(parsed.data);
     } else {
       next = createLotProject(width);
     }

@@ -26,7 +26,7 @@ function item(id: string, catalogId: string, x: number, z: number, turns = 0, si
 }
 
 // Looking in from the street, x runs left to right and z runs front to back.
-// Left depth chain 3 + 2 + 3 + 3.5 + 3.5 + 2. Right chain 5 + 3 + 2 + 3.5 + 1.5 + 2.
+// Left depth chain 3 + 2 + 3 + 3.5 + 3.5 + 2. Right chain 5 + 3 + 3.5 + 3.5 + 2.
 function gardenHouse(): Level {
   const rooms = [
     room("taman-depan", "Taman Depan", "garden", rect(0, 0, 4, 3), "grass_tropical"),
@@ -37,14 +37,18 @@ function gardenHouse(): Level {
     room("tidur-1", "R. Tidur 1", "bedroom", rect(0, 8, 3, 11.5), "tile_wood_warm"),
     room("tidur-2", "R. Tidur 2", "bedroom", rect(0, 11.5, 3, 15), "tile_wood_warm"),
     room("keluarga", "R. Keluarga", "living", [
-      { x: 3, z: 8 }, { x: 8, z: 8 }, { x: 8, z: 10 },
-      { x: 6, z: 10 }, { x: 6, z: 14.5 }, { x: 3, z: 14.5 },
+      { x: 3, z: 8 }, { x: 6, z: 8 }, { x: 6, z: 11.5 },
+      { x: 5.35, z: 11.5 }, { x: 5.35, z: 14.5 }, { x: 3, z: 14.5 },
     ]),
-    room("dapur", "Dapur", "kitchen", rect(6, 10, 8, 13.5)),
-    room("wc-belakang", "Toilet Belakang", "bathroom", rect(6, 13.5, 8, 15), "tile_30_grey"),
-    room("cuci", "R. Cuci", "service", rect(6, 15, 8, 17), "tile_30_grey"),
+    room("makan", "R. Makan", "dining", rect(6, 8, 8, 11.5)),
+    room("dapur", "Dapur", "kitchen", [
+      { x: 5.35, z: 11.5 }, { x: 8, z: 11.5 }, { x: 8, z: 15 },
+      { x: 6, z: 15 }, { x: 6, z: 14.5 }, { x: 5.35, z: 14.5 },
+    ]),
+    room("wc-belakang", "Toilet Belakang", "bathroom", rect(6, 15, 8, 17), "tile_30_grey"),
+    room("cuci", "R. Cuci", "service", rect(4, 15, 6, 17), "tile_30_grey"),
     room("teras-belakang", "Teras Belakang", "circulation", rect(3, 14.5, 6, 15), "wood_deck"),
-    room("taman-belakang", "Taman Belakang", "garden", rect(0, 15, 6, 17), "grass_tropical"),
+    room("taman-belakang", "Taman Belakang", "garden", rect(0, 15, 4, 17), "grass_tropical"),
   ];
   const walls = [
     wall("kiri", "Batas Kiri", 0.05, 5, 0.05, 15, true, [], { partyWallSide: "left" }),
@@ -61,15 +65,17 @@ function gardenHouse(): Level {
     wall("kamar", "Akses Kamar", 3, 8, 3, 15, false, [
       door("p-1", 0.7, 0.85, "Kamar 1"), door("p-2", 4.2, 0.85, "Kamar 2"),
     ]),
-    wall("dapur", "Belakang Dapur", 6, 13.5, 7.95, 13.5, false, [door("p-wc-b", 0.6, 0.75, "Toilet Belakang")]),
-    wall("wc-belakang", "Toilet Belakang", 6, 13.5, 6, 15, false),
-    wall("cuci", "Ruang Cuci", 6, 15, 7.95, 15, false, [vent("v-wc", 1, 0.75, 2.3, "Roster Toilet")]),
-    wall("cuci-kiri", "Akses Cuci", 6, 15, 6, 16.95, true, [door("p-cuci", 0.65, 0.85, "Ruang Cuci", -1)]),
+    wall("dapur", "Belakang Dapur", 6, 15, 7.95, 15, false, [door("p-wc-b", 0.57, 0.8, "Toilet Belakang")]),
+    wall("sisi-teras", "Sisi Teras", 6, 14.5, 6, 15, true),
+    wall("wc-belakang", "Toilet Belakang", 6, 15, 6, 16.95, false, [vent("v-wc", 1, 0.75, 2.3, "Roster Toilet")]),
+    wall("cuci", "Ruang Cuci", 4, 15, 6, 15, true, [vent("v-cuci", 1, 0.85, 2.3, "Roster Ruang Cuci")]),
+    wall("cuci-kiri", "Akses Cuci", 4, 15, 4, 16.95, true, [door("p-cuci", 0.65, 0.85, "Ruang Cuci", -1)]),
     wall("kamar-belakang", "Kamar ke Taman", 0.05, 15, 3, 15, true, [win("j-2", 1.45, 1.45, 1.5, 0.85, "Kamar 2")]),
     wall("keluarga", "Akses Taman", 3, 14.5, 6, 14.5, true, [
-      win("j-keluarga", 0.95, 1.55, 1.9, 0.4, "Ruang Keluarga"), door("p-taman", 2.35, 0.95, "Taman Belakang"),
+      door("p-taman", 0.56, 0.86, "Taman Belakang"), win("j-keluarga", 1.72, 1.08, 1.9, 0.4, "Ruang Keluarga"),
     ]),
-    wall("belakang", "Batas Belakang", 0.05, 16.95, 7.95, 16.95, true, [], { height: 2.1 }),
+    wall("belakang", "Batas Belakang", 0.05, 16.95, 4, 16.95, true, [], { height: 2.1 }),
+    wall("belakang-servis", "Belakang Cuci dan Toilet", 4, 16.95, 7.95, 16.95, true),
     wall("pagar", "Batas Taman", 0.05, 15, 0.05, 16.95, true, [], { height: 2.1, partyWallSide: "left" }),
   ];
   const lights = rooms.filter(r => r.program !== "garden" && r.id !== "teras-belakang").map(r => {
@@ -89,8 +95,8 @@ function gardenHouse(): Level {
     mepPoints: [
       { id: "meter", kind: "meter_air", label: "Meter Air", x: 0.3, y: 0.25, z: 0.4 },
       { id: "mcb", kind: "panel_mcb", label: "Panel MCB", x: 0.2, y: 1.55, z: 5.1 },
-      { id: "kran", kind: "kran", label: "Kran Cuci", x: 7.8, y: 1, z: 16 },
-      { id: "drain", kind: "drain", label: "Drain Cuci", x: 7.1, y: 0, z: 16 },
+      { id: "kran", kind: "kran", label: "Kran Cuci", x: 5.8, y: 1, z: 16 },
+      { id: "drain", kind: "drain", label: "Drain Cuci", x: 5.1, y: 0, z: 16 },
     ],
     furniture: [
       item("mobil", "car_city", 6, 2.5, 0, [1.9, 4.35]),
@@ -103,14 +109,21 @@ function gardenHouse(): Level {
       item("lemari-1", "wardrobe", 1, 8.39, 0, [1.7, 0.55]),
       item("kasur-2", "bed_queen", 1.18, 13.53, -1, [1.6, 2]),
       item("lemari-2", "wardrobe", 1, 11.9, 0, [1.7, 0.55]),
-      item("sofa-keluarga", "sofa_2", 5.16, 11.77, 1, [2.35, 0.85]),
-      item("meja-keluarga", "coffee_table", 4.13, 11.76, 1, [1.1, 0.52]),
-      item("tv", "tv_console", 3.24, 10.73, -1, [1.33, 0.32]),
-      item("dapur", "kitchen_l", 7.42, 11.48, 1, [2.65, 0.85]),
-      item("kulkas", "fridge", 7.5, 13, 0, [0.72, 0.68]),
-      item("wc-belakang", "kloset_set", 7.48, 14.29, 1, [1.05, 0.75]),
-      item("cuci", "sideboard", 7.48, 16, 1, [1.6, 0.7]),
-      ...[[0.7, 0.75], [1.85, 0.6], [2.15, 2.45], [0.7, 16], [2, 16.4], [3.5, 16.3]].map(
+      // Polyfork fronts face local +Z. The sofa faces the street (-Z), TV faces the sofa.
+      item("sofa-keluarga", "sofa_2", 5.23, 11.18, 2),
+      item("meja-keluarga", "coffee_table", 5.55, 9.9, 0, [1.1, 0.52]),
+      item("tv", "tv_console", 6.18, 8.33),
+      item("meja-makan", "dining_table", 7.04, 10.12),
+      item("dapur", "kitchen_l", 7.12, 12.96, -1),
+      item("kulkas", "fridge", 7.52, 14.45, -1),
+      item("wc-belakang", "kloset_set", 7.48, 16, -1, [1.05, 0.75]),
+      item("cuci", "sideboard", 5.58, 16, -1, [1.6, 0.7]),
+      {
+        id: "sekat-dapur", catalogId: "timber_screen", category: "decor", name: "Sekat Kisi Kayu",
+        position: { x: 5.35, y: 0, z: 13.55 }, size: { x: 1.8, y: 3, z: 0.1 },
+        rotationY: -Math.PI / 2, colorHex: "#85502e",
+      },
+      ...[[0.7, 0.75], [1.85, 0.6], [2.15, 2.45], [0.7, 16], [2, 16.4], [1.3, 15.5]].map(
         ([x, z], i) => item("tanaman-" + i, "tropical_plant", x!, z!),
       ),
     ],
@@ -126,4 +139,15 @@ export function createLotProject(width: number): Project {
   project.site.width = width;
   project.levels = [gardenHouse()];
   return project;
+}
+
+// Only update the untouched first release of the 8×17 template on autosave load.
+// File imports and snapshots always retain the layout that was explicitly saved.
+export function refreshGardenTemplate(project: Project): Project {
+  const floor = project.levels[0];
+  if (project.id !== LOTS[1].id || project.site.width !== 8 || project.levels.length !== 1 ||
+      project.updatedAt !== project.createdAt || floor?.rooms.length !== 13 ||
+      !floor.rooms.some(r => r.id === "cuci" && r.polygon[0]?.x === 6) ||
+      !floor.walls.some(w => w.id === "wc-belakang" && w.start.z === 13.5)) return project;
+  return { ...project, levels: [gardenHouse()] };
 }

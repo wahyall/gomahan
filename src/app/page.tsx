@@ -13,6 +13,7 @@ import { runFloodSimulation, type FloodSimulationResult } from "@/lib/simulation
 import { generateBricksAsync, runSimsAsync } from "@/lib/simulation/workerClient";
 import { parseVersionedProjectSave, validateProjectImport } from "@/lib/model/schema";
 import type { BrickSpec, Level, Project } from "@/lib/model/types";
+import { refreshGardenTemplate } from "@/lib/model/lotProjects";
 import type { BrickInstance } from "@/lib/geometry/masonry";
 import { switchLot, loadLatestProject, quarantineCorruptSave, saveAutosaveProject, saveProjectSnapshot } from "@/lib/store/db";
 import { useStudioStore, type StudioPanelId } from "@/lib/store/useStudioStore";
@@ -182,7 +183,7 @@ export default function HomePage() {
           const check = parseVersionedProjectSave(saved);
           if (check.status === "ok") {
             lastSavedProjectRef.current = check.data;
-            loadProject(check.data);
+            loadProject(refreshGardenTemplate(check.data));
             if (check.migratedFromVersion) {
               toast.info(`Save proyek lama (v${check.migratedFromVersion}) otomatis dimigrasi ke v${check.data.schemaVersion}.`);
             }
