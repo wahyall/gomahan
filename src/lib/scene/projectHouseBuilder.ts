@@ -107,6 +107,7 @@ export function buildStaticNeighborhood(
   palette: MaterialPalette,
   contactShadowTex: THREE.Texture | null,
   staticDisposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[],
+  siteWidth: number,
 ): void {
   const groundGeo = new THREE.PlaneGeometry(140, 140);
   groundGeo.rotateX(-Math.PI / 2);
@@ -147,16 +148,16 @@ export function buildStaticNeighborhood(
 
   const curbGeos: THREE.BufferGeometry[] = [];
   const gutterFrontGeo = new THREE.BoxGeometry(28, 0.08, 0.12);
-  gutterFrontGeo.translate(2.5, -0.015, -0.52);
+  gutterFrontGeo.translate(siteWidth / 2, -0.015, -0.52);
   curbGeos.push(gutterFrontGeo);
   const gutterBackGeo = new THREE.BoxGeometry(28, 0.08, 0.12);
   gutterBackGeo.translate(2.5, -0.015, -0.06);
   curbGeos.push(gutterBackGeo);
   const bridge = createChamferBox(3.45, 0.075, 0.56, 0.012, 1);
-  bridge.translate(3.25, 0.015, -0.29);
+  bridge.translate(siteWidth === 8 ? 6 : 3.25, 0.015, -0.29);
   curbGeos.push(bridge);
   const frontApron = new THREE.BoxGeometry(3.5, 0.04, 0.25);
-  frontApron.translate(3.25, -0.01, -0.66);
+  frontApron.translate(siteWidth === 8 ? 6 : 3.25, -0.01, -0.66);
   curbGeos.push(frontApron);
   const sidewalkGeo = new THREE.BoxGeometry(28, 0.045, 0.32);
   sidewalkGeo.translate(2.5, -0.005, -0.68);
@@ -179,7 +180,7 @@ export function buildStaticNeighborhood(
   envGroup.add(gutterBed);
 
   const grateGeos: THREE.BufferGeometry[] = [];
-  for (let gx = 0.05; gx <= 1.45; gx += 0.14) {
+  for (let gx = 0.05; gx <= (siteWidth === 8 ? 3.95 : 1.45); gx += 0.14) {
     const bar = new THREE.BoxGeometry(0.035, 0.02, 0.34);
     bar.translate(gx, 0.022, -0.29);
     grateGeos.push(bar);
@@ -214,7 +215,7 @@ export function buildStaticNeighborhood(
 
   // Subtle architectural base contact shadow strip under lot footprint (`3d-wood-lighting-scorecard`)
   if (contactShadowTex) {
-    const basePoolGeo = new THREE.PlaneGeometry(6.6, 14.8);
+    const basePoolGeo = new THREE.PlaneGeometry(siteWidth + 1.6, 14.8);
     basePoolGeo.rotateX(-Math.PI / 2);
     const basePoolMat = new THREE.MeshBasicMaterial({
       map: contactShadowTex,
@@ -225,7 +226,7 @@ export function buildStaticNeighborhood(
       polygonOffsetFactor: -1,
     });
     const basePool = new THREE.Mesh(basePoolGeo, basePoolMat);
-    basePool.position.set(2.5, 0.004, 10.2);
+    basePool.position.set(siteWidth / 2, 0.004, 10.2);
     basePool.userData.isTerrain = true;
     envGroup.add(basePool);
     staticDisposables.push(basePoolGeo, basePoolMat);
@@ -462,7 +463,7 @@ export function buildStaticNeighborhood(
   };
 
   addNeighborHouse(-2.58, "left");
-  addNeighborHouse(7.58, "right");
+  addNeighborHouse(siteWidth + 2.58, "right");
 
   const freezeStatic = (obj: THREE.Object3D) => {
     obj.traverse((o) => {
@@ -901,7 +902,7 @@ export function buildProjectHouse(
   const frontGardenRoom = lt1Rooms.find((r) => r.program === "garden" && r.polygon.some((p) => p.z < 4.5));
   const rearGardenRoom = lt1Rooms.find((r) => r.program === "garden" && r.polygon.some((p) => p.z > 13.5));
   const carportRoom = lt1Rooms.find((r) => r.program === "carport");
-  const terasRoom = lt1Rooms.find((r) => r.program === "circulation");
+  const terraces = lt1Rooms.filter((r) => r.program === "circulation");
   const enclosedLt1Rooms = lt1Rooms.filter(
     (r) => r.program !== "garden" && r.program !== "carport" && r.program !== "void" && r.program !== "circulation",
   );
@@ -951,7 +952,7 @@ export function buildProjectHouse(
         true,
       );
     }
-    if (terasRoom) {
+    for (const terasRoom of terraces) {
       const tb = polygonBounds(terasRoom.polygon);
       const trH = Math.max(0.12, peil.terracePeilM);
       const trX = (tb.minX + tb.maxX) * 0.5;
@@ -977,8 +978,8 @@ export function buildProjectHouse(
         false,
         true,
       );
-      if (lt1Y > trH + 0.03) {
-        const stX = Math.min(tb.maxX - 0.5, tb.minX + 1.58);
+      if (tb.minZ < 5 && lt1Y > trH + 0.03) {
+        const stX = Math.min(tb.maxX - 0.5, tb.minX + (siteW === 8 ? 2.1 : 1.58));
         const stZ = tb.maxZ - 0.15;
         batchBase.addGeo(
           "site:entry-step",
@@ -1168,11 +1169,11 @@ export function buildProjectHouse(
   // Optional Terrain Sculpting Overlay from Build Mode
   const th = project.buildExtras?.terrainHeights;
   if (showTerrain && th && th.some((h) => Math.abs(h) > 0.01)) {
-    const segW = 10;
+    const segW = Math.round(siteW / 0.5);
     const segD = 34;
-    const tGeo = new THREE.PlaneGeometry(5.4, 17.4, segW, segD);
+    const tGeo = new THREE.PlaneGeometry(siteW + 0.4, 17.4, segW, segD);
     tGeo.rotateX(-Math.PI / 2);
-    tGeo.translate(2.5, 0.02, 8.5);
+    tGeo.translate(siteW / 2, 0.02, 8.5);
     const pos = tGeo.getAttribute("position");
     const stride = segW + 1;
     for (let iz = 0; iz <= segD; iz++) {
@@ -1327,10 +1328,10 @@ export function buildProjectHouse(
         concreteStructMat,
         "pondasi",
         "Pelat Cakar Ayam 12 cm",
-        2.5,
+        siteW / 2,
         -0.12,
         10.5,
-        5.0,
+        siteW,
         0.12,
         13.0,
         { explodeOff: [0, -1.0, 0], castShadow: fndCastShadow },
@@ -2362,7 +2363,7 @@ export function buildProjectHouse(
     const voidBounds = lt2VoidRoom ? polygonBounds(lt2VoidRoom.polygon) : null;
     const voidCut = voidBounds
       ? { x0: voidBounds.minX, x1: voidBounds.maxX + 0.1, z0: voidBounds.minZ, z1: voidBounds.maxZ + 0.1 }
-      : null;
+      : roof.rearGardenCut ?? null;
     const primaryStair = project.levels[0]?.stairs[0];
     const stairVoidSlab = primaryStair
       ? lt2VoidSlabs.find((s) => s.linkedStairId === primaryStair.id || s.id === `slab-void-${primaryStair.id}`)
@@ -2384,8 +2385,9 @@ export function buildProjectHouse(
     if (showTruss) {
       for (let i = 0; i < roof.trussCount; i++) {
         const z = roof.minZ + (i / Math.max(1, roof.trussCount - 1)) * spanZ;
-        const tx0 = roof.minX + 0.05;
-        const tx1 = voidCut && z >= voidCut.z0 ? Math.min(roof.maxX - 0.05, voidCut.x0 - 0.02) : roof.maxX - 0.05;
+        const cut = voidCut && z >= voidCut.z0 ? voidCut : null;
+        const tx0 = cut && cut.x0 <= roof.minX ? cut.x1 + 0.02 : roof.minX + 0.05;
+        const tx1 = cut && cut.x0 > roof.minX ? cut.x0 - 0.02 : roof.maxX - 0.05;
         const tSpan = tx1 - tx0;
         if (tSpan < 0.25) continue;
         const tMidX = (tx0 + tx1) * 0.5;
@@ -2427,8 +2429,8 @@ export function buildProjectHouse(
           palette.lisplank,
           "genteng",
           "Lisplank Void Belakang",
-          createChamferBox(Math.max(0.4, roof.maxX - voidCut.x0 + 0.08), 0.14, 0.08, 0.01, 1),
-          (voidCut.x0 + roof.maxX) * 0.5,
+          createChamferBox(Math.max(0.4, Math.min(roof.maxX, voidCut.x1) - voidCut.x0 + 0.08), 0.14, 0.08, 0.01, 1),
+          (voidCut.x0 + Math.min(roof.maxX, voidCut.x1)) * 0.5,
           voidEdgeY + 0.04,
           voidCut.z0,
           0,

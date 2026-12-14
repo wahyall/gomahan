@@ -69,10 +69,10 @@ export const WALK_CONFIG = {
   footstepIntervalRunM: 0.92,
   avatarTurnSpeedRad: 12.5,
 
-  // Outer Walkable Envelope (covers 5x17 m house lot + front road curb)
+  // Outer Walkable Envelope (covers the house lot + front road curb)
   lotWalkBounds: {
     minX: -2.4,
-    maxX: 7.4,
+    rightMargin: 2.4,
     minZ: -4.8,
     maxZ: 17.2,
   },

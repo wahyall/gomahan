@@ -1,8 +1,9 @@
 import type { ArchitectureSystemConfig, Level, Project, RoofType, Slab, Stair } from "@/lib/model/types";
 import { wallLength } from "@/lib/geometry/walls";
-import { isIndoorRoomProgram, type FloorLevelMetrics } from "@/lib/geometry/rooms";
+import { polygonBounds, isIndoorRoomProgram, type FloorLevelMetrics } from "@/lib/geometry/rooms";
 
 export interface RoofDerivedMetrics {
+  rearGardenCut?: { x0: number; x1: number; z0: number; z1: number };
   roofType: RoofType;
   slopeDeg: number;
   pitch: number;
@@ -149,12 +150,20 @@ export function computeRoofMetrics(project: Project): RoofDerivedMetrics {
     ridgeElevationM = baseTop + 0.15 + (maxZ - roofStartZ) * pitch;
   }
 
-  // Subtract rear void (1.70..5.00, 15.35..17.00) and stair skylight area from opaque roof cover if open,
-  // or keep transparent skylight frame on top
+  const rooms = project.levels[0]?.rooms ?? [];
+  const garden = rooms.find(r => r.program === "garden" && r.polygon.some(p => p.z === project.site.depth));
+  const gardenBounds = garden && project.levels.length === 1 ? polygonBounds(garden.polygon) : null;
+  const rearGardenCut = gardenBounds && gardenBounds.minX === 0 && gardenBounds.minZ < maxZ
+    ? { x0: minX, x1: Math.min(maxX, gardenBounds.maxX), z0: gardenBounds.minZ, z1: maxZ }
+    : undefined;
+  const uncovered = rearGardenCut ? (rearGardenCut.x1 - minX) * (maxZ - rearGardenCut.z0) : 0;
   const slopeFactor = Math.sqrt(1 + pitch * pitch);
-  const hasCarport = (project.levels[0]?.rooms ?? []).some((r) => r.program === "carport");
-  const mainArea = hasHouse ? spanX * spanZ * slopeFactor : 0;
-  const carportArea = hasHouse && hasCarport ? project.site.width * (4.5 + sys.overhangFrontM) * 1.015 : 0;
+  const mainArea = hasHouse ? (spanX * spanZ - uncovered) * slopeFactor : 0;
+  const carport = rooms.find(r => r.program === "carport");
+  const canopy = carport && polygonBounds(carport.polygon);
+  const carportArea = hasHouse && canopy
+    ? (project.site.width === 5 ? project.site.width : canopy.width) * (canopy.depth + sys.overhangFrontM) * 1.015
+    : 0;
   const areaM2 = mainArea + carportArea;
 
   const trussCount = Math.max(6, Math.ceil(spanZ / 1.2) + 1);
@@ -188,6 +197,7 @@ export function computeRoofMetrics(project: Project): RoofDerivedMetrics {
   };
 
   return {
+    rearGardenCut,
     roofType: sys.roofType,
     slopeDeg: effectiveSlopeDeg,
     pitch,

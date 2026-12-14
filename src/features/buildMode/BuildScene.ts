@@ -619,7 +619,7 @@ export class BuildScene {
     this.altHeld = e.altKey;
   };
 
-  constructor(canvas: HTMLCanvasElement, actions: BuildSceneActions) {
+  constructor(canvas: HTMLCanvasElement, actions: BuildSceneActions, siteWidth: number) {
     this.canvas = canvas;
     this.actions = actions;
 
@@ -666,6 +666,7 @@ export class BuildScene {
 
     const aspect = Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight);
     this.cameraCtrl = new BuildCameraController(canvas, aspect);
+    if (siteWidth === 8) this.cameraCtrl.resetOverview(siteWidth / 2, 1.8);
 
     // Hero PBR maps render at 1024² on desktop, 512² on mobile (`3d-high-resolution-textures`)
     this.palette = createMaterialPalette(mobileViewport ? 1 : 2);
@@ -764,7 +765,7 @@ export class BuildScene {
       }
     }
 
-    buildStaticNeighborhood(this.envGroup, this.neighborsGroup, this.palette, this.contactShadowTex, this.staticDisposables);
+    buildStaticNeighborhood(this.envGroup, this.neighborsGroup, this.palette, this.contactShadowTex, this.staticDisposables, siteWidth);
 
     this.hoverHighlightMesh = new THREE.Mesh(this.hoverBoxGeo, this.cyanMat);
     this.hoverHighlightMesh.visible = false;
@@ -2083,7 +2084,7 @@ transformed.y = rainY;`,
     if (!this.derived) return 0.5;
     const lt1 = this.derived.project.site.peil.floor1PeilM;
     const h0 = this.derived.project.levels[0]?.height ?? 3.6;
-    const h1 = this.derived.project.levels[1]?.height ?? 3.6;
+    const h1 = this.derived.project.levels[1]?.height ?? 0;
     if (this.viewOpts.activeLevel === 0) return lt1;
     if (this.viewOpts.activeLevel === 1) return lt1 + h0;
     return lt1 + h0 + h1;
@@ -2944,7 +2945,7 @@ transformed.y = rainY;`,
       } else if (ch.name === "neighbor-left") {
         ch.visible = camPos.x >= 1.2;
       } else if (ch.name === "neighbor-right") {
-        ch.visible = camPos.x <= 3.8;
+        ch.visible = camPos.x <= (this.derived?.project.site.width ?? 5) - 1.2;
       }
     }
 

@@ -141,7 +141,7 @@ export function computeStructuralReport(derived: DerivedProjectModel): Structura
   const lt2Walls = project.levels[1]?.walls ?? [];
   const lt1StructWalls = lt1Walls.filter((w) => w.kind !== "fence" && w.height >= 1.8);
   const lt2StructWalls = lt2Walls.filter((w) => w.kind !== "fence" && w.height >= 1.8);
-  if (lt1StructWalls.length > 0) {
+  if (project.site.width === 5 && lt1StructWalls.length > 0) {
     if (lt1Walls.some((w) => w.start.z < 1.0 || w.end.z < 1.0)) {
       addLevelNode(0, 1.5, 0.05, true, 3.2);
       addLevelNode(0, 4.95, 0.05, true, 3.2);
@@ -153,7 +153,7 @@ export function computeStructuralReport(derived: DerivedProjectModel): Structura
     addLevelNode(0, 1.35, 7.5, false, 3.6);
     addLevelNode(0, 1.35, 12.5, false, 3.6);
   }
-  if (lt2StructWalls.length > 0) {
+  if (project.site.width === 5 && lt2StructWalls.length > 0) {
     for (const gz of [7.5, 10.5, 12.5, 15.35]) {
       addLevelNode(1, 0.05, gz, true, 3.6);
       addLevelNode(1, 4.95, gz, true, 3.6);
@@ -377,7 +377,12 @@ export function computeStructuralReport(derived: DerivedProjectModel): Structura
   };
 
   // Longitudinal perimeter + transverse frame beams (only where structure exists on that level)
-  if (lt1Walls.length > 0 || lt2Walls.length > 0) {
+  if (project.site.width === 8) {
+    for (const { id, start, end, height } of lt1Walls) {
+      addBeam(`SL-${id}`, 0, "sloof", start.x, start.z, end.x, end.z, 0.2, 0.3);
+      if (height >= 2.4) addBeam(`RB-${id}`, 1, "ring_balk", start.x, start.z, end.x, end.z, 0.15, 0.2);
+    }
+  } else if (lt1Walls.length > 0 || lt2Walls.length > 0) {
     const beamGridZ = [4.0, 7.5, 10.5, 12.5, 15.35, 16.95];
     for (let i = 0; i < beamGridZ.length - 1; i++) {
       const zA = beamGridZ[i]!;
@@ -488,8 +493,8 @@ export function computeStructuralReport(derived: DerivedProjectModel): Structura
   if (sys.foundation === "footplate_batukali" && lt1WallLen > 0) {
     batukaliM3 = lt1WallLen * 0.38 * (0.55 + peilExtraH);
   } else if (sys.foundation === "cakar_ayam" && lt1Walls.length > 0) {
-    fndConcreteM3 += 5.0 * 13.0 * 0.12;
-    pileCapConcreteM3 += 5.0 * 13.0 * 0.12;
+    fndConcreteM3 += project.site.width * 13.0 * 0.12;
+    pileCapConcreteM3 += project.site.width * 13.0 * 0.12;
   }
 
   const sloofLen = beams.filter((b) => b.kind === "sloof").reduce((s, b) => s + b.lengthM, 0);

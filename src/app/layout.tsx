@@ -20,9 +20,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Rumah Studio 3D — Arsitektur 5×17 m, Struktur SNI, Simulasi & RAB",
+  title: "Rumah Studio 3D — Arsitektur 5×17 dan 8×17 m, Struktur SNI, Simulasi & RAB",
   description:
-    "Aplikasi 3D arsitektur lokal-first berbasis data grid untuk merancang rumah 5×17 m, menguji struktur SNI, simulasi pencahayaan/udara/banjir, menghitung RAB bata & adukan, serta mengekspor paket kontraktor.",
+    "Aplikasi 3D arsitektur lokal-first berbasis data grid untuk merancang rumah 5×17 dan 8×17 m, menguji struktur SNI, simulasi pencahayaan/udara/banjir, menghitung RAB bata & adukan, serta mengekspor paket kontraktor.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

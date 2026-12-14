@@ -120,7 +120,7 @@ export function generateTakeoffCsv(rab: RabSummary, derived: DerivedProjectModel
 
 export function exportTakeoffCsv(rab: RabSummary, derived: DerivedProjectModel) {
   const csv = generateTakeoffCsv(rab, derived);
-  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), "03_Takeoff_Rumah_5x17.csv");
+  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `03_Takeoff_Rumah_${derived.project.site.width}x17.csv`);
 }
 
 export async function buildExcelWorkbookBlob(input: ExportBundleInput): Promise<Blob> {
@@ -132,7 +132,7 @@ export async function buildExcelWorkbookBlob(input: ExportBundleInput): Promise<
 
   // 1. Ringkasan RAB
   const wsSum = wb.addWorksheet("Ringkasan RAB");
-  wsSum.addRow(["RINGKASAN RENCANA ANGGARAN BIAYA (RAB) — RUMAH 5×17 M (2 LANTAI)"]);
+  wsSum.addRow([`RINGKASAN RENCANA ANGGARAN BIAYA (RAB) — RUMAH ${derived.project.site.width}×17 M (${derived.project.levels.length} LANTAI)`]);
   wsSum.addRow(["Proyek", derived.project.name]);
   wsSum.addRow(["Lokasi / Acuan Harga", derived.project.priceBook.region]);
   wsSum.addRow(["Sistem Struktur", struct.systemLabel]);
@@ -197,7 +197,7 @@ export async function buildExcelWorkbookBlob(input: ExportBundleInput): Promise<
 
   // 3. Rekap Bata & Ruangan
   const wsMat = wb.addWorksheet("Takeoff Bata & Luas");
-  wsMat.addRow(["ANALITIK BATA & LUAS BERSIH RUANGAN (5×17 M)"]);
+  wsMat.addRow([`ANALITIK BATA & LUAS BERSIH RUANGAN (${derived.project.site.width}×17 M)`]);
   wsMat.addRow(["Total Bata Terpasang di Model 3D", derived.masonry.totalPiecesPlaced, "buah"]);
   wsMat.addRow(["Total Bata Potongan", derived.masonry.cutPiecesCount, "buah"]);
   wsMat.addRow(["Total Bata Dibeli (+Waste)", derived.masonry.totalBuyBricks, "buah"]);
@@ -281,7 +281,7 @@ export async function buildExcelWorkbookBlob(input: ExportBundleInput): Promise<
 
 export async function exportExcelWorkbook(input: ExportBundleInput) {
   const blob = await buildExcelWorkbookBlob(input);
-  downloadBlob(blob, "02_RAB_BOQ_Jadwal_5x17.xlsx");
+  downloadBlob(blob, `02_RAB_BOQ_Jadwal_${input.derived.project.site.width}x17.xlsx`);
 }
 
 function addDraftWatermarkIfNeeded(doc: JsPdfDoc, isDraft: boolean) {
@@ -347,7 +347,7 @@ export async function buildPdfDrawingsAndReportBlob(input: ExportBundleInput): P
   doc.rect(0, 0, 297, 210, "F");
   doc.setTextColor(35, 34, 30);
   doc.setFontSize(13);
-  doc.text("LEMBAR A-01: DENAH ARSITEKTUR (5 x 17 M)", 15, 18);
+  doc.text(`LEMBAR A-01: DENAH ARSITEKTUR (${derived.project.site.width} x 17 M)`, 15, 18);
   doc.setFontSize(9);
   doc.text(`Skala Proporsional | Satuan: Meter | Peil LT1: +${derived.project.site.peil.floor1PeilM.toFixed(2)} m`, 15, 24);
 
@@ -469,14 +469,14 @@ export async function buildPdfDrawingsAndReportBlob(input: ExportBundleInput): P
 
 export async function exportPdfDrawingsAndReport(input: ExportBundleInput) {
   const blob = await buildPdfDrawingsAndReportBlob(input);
-  downloadBlob(blob, "01_Gambar_Struktur_RAB_5x17.pdf");
+  downloadBlob(blob, `01_Gambar_Struktur_RAB_${input.derived.project.site.width}x17.pdf`);
 }
 
 export async function sharePdfDrawingsAndReport(input: ExportBundleInput) {
   const blob = await buildPdfDrawingsAndReportBlob(input);
   return shareOrDownloadBlob(
     blob,
-    "01_Gambar_Struktur_RAB_5x17.pdf",
+    `01_Gambar_Struktur_RAB_${input.derived.project.site.width}x17.pdf`,
     `Gambar & RAB ${input.derived.project.name}`,
     "Paket gambar kerja, struktur SNI, dan ringkasan RAB dari Rumah Studio 3D.",
   );
@@ -486,7 +486,7 @@ export async function shareExcelWorkbook(input: ExportBundleInput) {
   const blob = await buildExcelWorkbookBlob(input);
   return shareOrDownloadBlob(
     blob,
-    "02_RAB_BOQ_Jadwal_5x17.xlsx",
+    `02_RAB_BOQ_Jadwal_${input.derived.project.site.width}x17.xlsx`,
     `RAB & Jadwal ${input.derived.project.name}`,
     "Workbook Excel RAB BOQ, BBS besi, dan jadwal belanja material.",
   );
@@ -494,7 +494,7 @@ export async function shareExcelWorkbook(input: ExportBundleInput) {
 
 export async function shareCanvasJpg(
   canvas: HTMLCanvasElement | null,
-  filename = "04_Render_Rumah_5x17.jpg",
+  filename = "04_Render_Rumah.jpg",
   fallbackDataUrl?: string | null,
 ): Promise<"shared" | "downloaded" | "cancelled" | "unavailable"> {
   const dataUrl = canvas ? canvas.toDataURL("image/jpeg", 0.94) : fallbackDataUrl ?? null;
@@ -506,7 +506,7 @@ export async function shareCanvasJpg(
 
 export function exportCanvasJpg(
   canvas: HTMLCanvasElement | null,
-  filename = "04_Render_Rumah_5x17.jpg",
+  filename = "04_Render_Rumah.jpg",
   fallbackDataUrl?: string | null,
 ): boolean {
   const dataUrl = canvas ? canvas.toDataURL("image/jpeg", 0.94) : fallbackDataUrl ?? null;
@@ -528,13 +528,13 @@ export async function buildContractorZipBlob(input: ExportBundleInput): Promise<
   const csvStr = generateTakeoffCsv(input.rab, input.derived);
 
   zip.file("00_Project_Backup.json", JSON.stringify(input.derived.project, null, 2));
-  zip.file("01_Gambar_Struktur_RAB_5x17.pdf", pdfBlob);
-  zip.file("02_RAB_BOQ_Jadwal_5x17.xlsx", xlsxBlob);
-  zip.file("03_Takeoff_Rumah_5x17.csv", csvStr);
+  zip.file(`01_Gambar_Struktur_RAB_${input.derived.project.site.width}x17.pdf`, pdfBlob);
+  zip.file(`02_RAB_BOQ_Jadwal_${input.derived.project.site.width}x17.xlsx`, xlsxBlob);
+  zip.file(`03_Takeoff_Rumah_${input.derived.project.site.width}x17.csv`, csvStr);
 
   if (input.canvasSnapshotDataUrl) {
     const base64 = input.canvasSnapshotDataUrl.split(",")[1];
-    if (base64) zip.file("04_Renders/04_Render_Rumah_5x17.jpg", base64, { base64: true });
+    if (base64) zip.file(`04_Renders/04_Render_Rumah_${input.derived.project.site.width}x17.jpg`, base64, { base64: true });
   }
 
   const qcText = input.schedule.stages
@@ -543,7 +543,7 @@ export async function buildContractorZipBlob(input: ExportBundleInput): Promise<
   zip.file("05_QC_Checklist_Mandor.txt", qcText);
 
   const readme = [
-    "PAKET DOKUMEN KONSTRUKSI — RUMAH STUDIO 5x17 M",
+    `PAKET DOKUMEN KONSTRUKSI — RUMAH STUDIO ${input.derived.project.site.width}x17 M`,
     `Nama Proyek: ${input.derived.project.name}`,
     `Status: ${input.isDraft ? "DRAFT (Lengkapi review sebelum pelaksanaan)" : "FINAL SIAP DELEGASI"}`,
     `Revisi: ${input.derived.project.structuralParams.drawingRevision}`,
@@ -562,11 +562,11 @@ export async function buildContractorZipBlob(input: ExportBundleInput): Promise<
 
 export async function exportContractorZipPackage(input: ExportBundleInput) {
   const zipBlob = await buildContractorZipBlob(input);
-  downloadBlob(zipBlob, `Paket_Kontraktor_Rumah_5x17_${input.isDraft ? "DRAFT" : "FINAL"}.zip`);
+  downloadBlob(zipBlob, `Paket_Kontraktor_Rumah_${input.derived.project.site.width}x17_${input.isDraft ? "DRAFT" : "FINAL"}.zip`);
 }
 
 export async function shareContractorZipPackage(input: ExportBundleInput) {
   const zipBlob = await buildContractorZipBlob(input);
-  const filename = `Paket_Kontraktor_Rumah_5x17_${input.isDraft ? "DRAFT" : "FINAL"}.zip`;
+  const filename = `Paket_Kontraktor_Rumah_${input.derived.project.site.width}x17_${input.isDraft ? "DRAFT" : "FINAL"}.zip`;
   return shareOrDownloadBlob(zipBlob, filename, `Paket Kontraktor ${input.derived.project.name}`, "Paket lengkap PDF, Excel, CSV, Render & Checklist QC.");
 }

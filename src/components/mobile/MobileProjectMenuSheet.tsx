@@ -1,5 +1,7 @@
 "use client";
 
+import { LotSwitcher } from "@/components/shell/LotSwitcher";
+
 import { useState } from "react";
 import {
   BookOpen,
@@ -25,6 +27,7 @@ interface MobileProjectMenuSheetProps {
   onClose: () => void;
   derived: DerivedProjectModel;
   rab: RabSummary;
+  onSwitch?: (width: number) => void;
   onExportJson: () => void;
   onImportJson: () => void;
   onSaveSnapshot: () => void;
@@ -36,6 +39,7 @@ export function MobileProjectMenuSheet({
   onClose,
   derived,
   rab,
+  onSwitch,
   onExportJson,
   onImportJson,
   onSaveSnapshot,
@@ -55,12 +59,13 @@ export function MobileProjectMenuSheet({
       <MobileBottomSheet
         open={open}
         onClose={onClose}
-        title="Rumah Studio 5×17 m"
+        title="Rumah Studio"
         subtitle={`${fmtNum(derived.totalNetFloorM2, 1)} m² bersih · ${fmtNum(derived.masonry.totalBuyBricks)} bata`}
         defaultSnap="full"
         modalBackdrop
       >
         <div className="space-y-3 p-4 pb-8">
+          <LotSwitcher width={derived.project.site.width} onSwitch={onSwitch} />
           <button
             type="button"
             onClick={() => {
@@ -159,15 +164,15 @@ export function MobileProjectMenuSheet({
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 text-sm font-semibold text-rose-300 active:bg-rose-500/20"
           >
             <RotateCcw className="h-4 w-4" />
-            <span>Reset ke Desain Awal 5×17 m</span>
+            <span>Reset ke Desain Awal {derived.project.site.width}×17 m</span>
           </button>
         </div>
       </MobileBottomSheet>
 
       <StudioConfirmDialog
         open={confirmResetOpen}
-        title="Reset ke Desain Awal 5×17 m?"
-        description="Seluruh perubahan dinding, furnitur, harga satuan, dan progres akan diganti dengan template awal rumah 5×17 m 2 lantai."
+        title="Reset desain workspace ini?"
+        description="Seluruh perubahan dinding, furnitur, harga satuan, dan progres akan diganti dengan desain awal workspace ini."
         confirmLabel="Ya, Reset Proyek"
         onConfirm={() => {
           resetProject();

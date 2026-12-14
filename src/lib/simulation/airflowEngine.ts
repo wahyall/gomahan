@@ -75,7 +75,7 @@ export function runAirflowSimulation(derived: DerivedProjectModel): AirflowSimul
   const windVx = Math.sin(windRad) * sim.windSpeedMs;
   const windVz = Math.cos(windRad) * sim.windSpeedMs; // 0 deg -> +Z from street front into house
 
-  const gridW = 25; // 5m @ 0.2m
+  const gridW = Math.round(project.site.width / 0.2);
   const gridD = 85; // 17m @ 0.2m
 
   const solveLevelField = (lvIdx: number) => {

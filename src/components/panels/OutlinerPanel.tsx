@@ -36,10 +36,10 @@ export function OutlinerPanel({ derived, struct, onCloseDrawer }: Props) {
     partId?: string;
     flagKey?: "showTerrain" | "showStructure" | "showBricks" | "showRangka" | "showRoof" | "showFinishing" | "showAir" | "showListrik" | "showLabels" | "showDims";
   }[] = [
-    { id: "root", label: "Rumah 5×17 m (2 Lantai)", note: `${fmtNum(derived.totalNetFloorM2, 1)} m²`, indent: 0, icon: Home },
-    { id: "tanah", label: "Tanah, Urugan & Tapak (Terrain)", note: "Tapak 5×17", indent: 1, icon: Layers, flagKey: "showTerrain" },
+    { id: "root", label: `Rumah ${derived.project.site.width}×17 m (${derived.project.levels.length} Lantai)`, note: `${fmtNum(derived.totalNetFloorM2, 1)} m²`, indent: 0, icon: Home },
+    { id: "tanah", label: "Tanah, Urugan & Tapak (Terrain)", note: `Tapak ${derived.project.site.width}×17`, indent: 1, icon: Layers, flagKey: "showTerrain" },
     { id: "pondasi", label: `Pondasi (${derived.project.systems.foundation})`, note: `${struct.foundations.length} titik`, indent: 1, icon: Landmark, partId: "pondasi" },
-    { id: "sloof", label: "Sloof, Kolom, Balok & Pelat LT2", note: `${struct.columns.length} kolom`, indent: 1, icon: Layers, partId: "kolom", flagKey: "showStructure" },
+    { id: "sloof", label: "Sloof, Kolom, Balok & Pelat", note: `${struct.columns.length} kolom`, indent: 1, icon: Layers, partId: "kolom", flagKey: "showStructure" },
     { id: "tangga", label: stairsLabel, note: stairsNote, indent: 2, partId: "tangga" },
     { id: "dinding", label: `Bata (${derived.project.systems.brick.name.split("(")[0]!.trim()})`, note: `${fmtNum(derived.masonry.totalPiecesPlaced)} bh`, indent: 1, icon: BrickWall, partId: "dinding", flagKey: "showBricks" },
     { id: "pintu", label: "Pintu & Kusen", note: `${derived.totalDoors} unit`, indent: 2, partId: "pintu" },

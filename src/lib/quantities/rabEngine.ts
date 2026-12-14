@@ -138,8 +138,8 @@ export function buildRabSummary(derived: DerivedProjectModel, struct: Structural
 
   if (hasBuilding) {
     // Divisi I: Persiapan
-    push("bouwplank", "d1", "bouwplank", "Pengukuran & bouwplank keliling tapak 5×17 m", "Profil kayu + patok as + selang waterpass", Math.ceil(perimeterLot), true, "st-01", `Keliling kavling ${perimeterLot} m`);
-    push("pembersihan", "d1", "pembersihan", "Pembersihan lahan & perapihan akhir", "Lahan 5×17 m", lotArea, true, "st-01", `Luas lahan ${lotArea.toFixed(1)} m²`);
+    push("bouwplank", "d1", "bouwplank", `Pengukuran & bouwplank keliling tapak ${project.site.width}×17 m`, "Profil kayu + patok as + selang waterpass", Math.ceil(perimeterLot), true, "st-01", `Keliling kavling ${perimeterLot} m`);
+    push("pembersihan", "d1", "pembersihan", "Pembersihan lahan & perapihan akhir", `Lahan ${project.site.width}×17 m`, lotArea, true, "st-01", `Luas lahan ${lotArea.toFixed(1)} m²`);
 
     // Divisi II: Tanah, Peil Banjir & Pondasi
     const lt1WallLen = lt1Walls.reduce((s, w) => s + Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z), 0);

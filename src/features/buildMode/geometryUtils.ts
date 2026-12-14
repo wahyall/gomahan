@@ -284,7 +284,7 @@ export function validateProjectStairPlacement(
     return { valid: false, reason: "Pasang tangga di Lantai 1 untuk menghubungkan ke Lantai 2", start, end, voidPoly };
   }
   if (gx < 0 || gz < 0 || gx + spanCols > cols || gz + spanRows > rows) {
-    return { valid: false, reason: "Keluar batas kavling 5×17 m", start, end, voidPoly };
+    return { valid: false, reason: "Keluar batas kavling", start, end, voidPoly };
   }
 
   const candObb = {

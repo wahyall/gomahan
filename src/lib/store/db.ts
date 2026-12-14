@@ -1,3 +1,5 @@
+import { createLotProject } from "@/lib/model/lotProjects";
+import { parseVersionedProjectSave } from "@/lib/model/schema";
 import Dexie, { type Table } from "dexie";
 import type { Project } from "@/lib/model/types";
 
@@ -105,4 +107,29 @@ export async function deleteProjectSnapshot(id: number): Promise<void> {
 export async function listProjectSnapshots(projectId: string): Promise<ProjectSnapshotRecord[]> {
   if (!db) return [];
   return db.snapshots.where("projectId").equals(projectId).reverse().sortBy("createdAt");
+}
+
+// Keep existing project IDs (including legacy imports) so snapshots remain attached.
+// Save both records atomically. The destination becomes the latest on reload.
+export async function switchLot(current: Project, width: number): Promise<Project> {
+  if (!db) throw new Error("Penyimpanan lokal tidak tersedia.");
+  const database = db;
+  return database.transaction("rw", database.projects, async () => {
+    const saved = await database.projects.orderBy("updatedAt").reverse()
+      .filter(row => row.data?.site?.width === width).first();
+    let next: Project;
+    if (saved) {
+      const parsed = parseVersionedProjectSave(saved.data);
+      if (parsed.status === "invalid") throw new Error(parsed.message);
+      next = parsed.data;
+    } else {
+      next = createLotProject(width);
+    }
+    if (next.id === current.id) throw new Error("ID proyek bertabrakan.");
+    const now = Date.now();
+    await database.projects.bulkPut([current, next].map((data, i) => ({
+      id: data.id, name: data.name, data, updatedAt: new Date(now + i).toISOString(),
+    })));
+    return next;
+  });
 }
