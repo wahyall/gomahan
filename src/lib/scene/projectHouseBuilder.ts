@@ -909,6 +909,15 @@ export function buildProjectHouse(
 
   // 1. Plinth & Site Surfaces (derived dynamically from actual LT1 rooms; hidden when lot is clean or showTerrain === false!)
   if (showTerrain && hasAnyHouse && (stage === 0 || stage >= 1)) {
+    if (rearGardenRoom?.floorMaterialId === "soil") {
+      const rb = polygonBounds(rearGardenRoom.polygon);
+      batchBase.addBox(
+        "site:soil", palette.soil, "tanah", rearGardenRoom.name,
+        (rb.minX + rb.maxX) / 2, lt1Y - 0.03, (rb.minZ + rb.maxZ) / 2,
+        rb.width, 0.04, rb.depth,
+        { castShadow: false, receiveShadow: true },
+      );
+    }
     if (frontGardenRoom) {
       const fb = polygonBounds(frontGardenRoom.polygon);
       batchBase.addBox(
@@ -1593,7 +1602,7 @@ export function buildProjectHouse(
   }
 
   if (showTileFloor) {
-    if (showTerrain && rearGardenRoom) {
+    if (showTerrain && rearGardenRoom && rearGardenRoom.floorMaterialId !== "soil") {
       const rb = polygonBounds(rearGardenRoom.polygon);
       batchBase.addBox(
         "site:grass",

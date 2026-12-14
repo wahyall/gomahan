@@ -98,6 +98,7 @@ interface CachedCanvasPalette {
   plaster: { albedo: HTMLCanvasElement; normal: HTMLCanvasElement };
   tileCream: CachedCanvasTriple;
   tileGrey: CachedCanvasTriple;
+  soil: HTMLCanvasElement;
   grass: { albedo: HTMLCanvasElement; normal: HTMLCanvasElement };
   road: { albedo: HTMLCanvasElement; normal: HTMLCanvasElement };
   brushedRough: HTMLCanvasElement;
@@ -338,6 +339,22 @@ function getOrBuildCanvasPalette(texScale: number): CachedCanvasPalette {
     tileCream: buildTileCanvases("#dfd9cd", "#b4aba0"),
     tileGrey: buildTileCanvases("#8f959c", "#63686f"),
     grass: buildGrassCanvases(),
+    soil: makeCanvasOnly(256, 256, ctx => {
+      // Irregular clumps and finer grains, stable between renders.
+      let seed = 83;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      ctx.fillStyle = "#896047";
+      ctx.fillRect(0, 0, 256, 256);
+      for (const radius of [9, 3, 1]) {
+        ctx.globalAlpha = radius === 1 ? 0.42 : 0.12;
+        for (let i = 0; i < 18000 / (radius * radius); i++) {
+          ctx.fillStyle = random() < 0.55 ? "#462d20" : "#c0986a";
+          ctx.beginPath();
+          ctx.arc(random() * 256, random() * 256, radius * (0.4 + random()), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }),
     road: buildRoadCanvases(),
     brushedRough,
     roofNormal: normalCanvasFromHeight(roofHeightCv, 3.0),
@@ -867,6 +884,7 @@ export interface MaterialPalette {
   lisplank: THREE.MeshStandardMaterial;
   ceiling: THREE.MeshStandardMaterial;
   grass: THREE.MeshStandardMaterial;
+  soil: THREE.MeshStandardMaterial;
   road: THREE.MeshStandardMaterial;
   neighborWall: THREE.MeshStandardMaterial;
   neighborRoof: THREE.MeshStandardMaterial;
@@ -1131,6 +1149,7 @@ export function createMaterialPalette(texScale = 1): MaterialPalette {
     rough: wrapCanvasTexture(cached.tileGrey.rough!, false, perM30, perM30),
     normal: wrapCanvasTexture(cached.tileGrey.normal, false, perM30, perM30),
   };
+  const soilTex = wrapCanvasTexture(cached.soil, true, 4, 2);
   const grassTex = {
     albedo: wrapCanvasTexture(cached.grass.albedo, true, 14, 14),
     normal: wrapCanvasTexture(cached.grass.normal, false, 14, 14),
@@ -1159,6 +1178,7 @@ export function createMaterialPalette(texScale = 1): MaterialPalette {
     tileGrey.albedo,
     tileGrey.rough,
     tileGrey.normal,
+    soilTex,
     grassTex.albedo,
     grassTex.normal,
     roadTex.albedo,
@@ -1345,6 +1365,9 @@ export function createMaterialPalette(texScale = 1): MaterialPalette {
 
   const lisplank = new THREE.MeshStandardMaterial({ color: 0xe6dac5, roughness: 0.68, envMapIntensity: 0.35 });
   const ceiling = new THREE.MeshStandardMaterial({ color: 0xf5f4f0, roughness: 0.92, envMapIntensity: 0.25 });
+  const soil = new THREE.MeshStandardMaterial({
+    map: soilTex, bumpMap: soilTex, bumpScale: 0.012, roughness: 1,
+  });
   const grass = new THREE.MeshStandardMaterial({
     map: grassTex.albedo,
     normalMap: grassTex.normal,
@@ -1469,6 +1492,7 @@ export function createMaterialPalette(texScale = 1): MaterialPalette {
     lisplank,
     ceiling,
     grass,
+    soil,
     road,
     neighborWall,
     neighborRoof,
@@ -1516,6 +1540,7 @@ export function createMaterialPalette(texScale = 1): MaterialPalette {
     lisplank,
     ceiling,
     grass,
+    soil,
     road,
     neighborWall,
     neighborRoof,
@@ -1555,6 +1580,7 @@ export function createMaterialPalette(texScale = 1): MaterialPalette {
     lisplank,
     ceiling,
     grass,
+    soil,
     road,
     neighborWall,
     neighborRoof,
@@ -1587,6 +1613,7 @@ export function createMaterialPalette(texScale = 1): MaterialPalette {
     lisplank,
     ceiling,
     grass,
+    soil,
     road,
     neighborWall,
     neighborRoof,

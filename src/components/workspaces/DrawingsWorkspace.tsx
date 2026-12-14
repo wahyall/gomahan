@@ -354,7 +354,7 @@ const DenahFloorSvg = memo(function DenahFloorSvg({
         const pts = rm.room.polygon.map((p) => `${px(p.z)},${py(p.x)}`).join(" ");
         const fill =
           rm.room.program === "garden"
-            ? "#d9ead3"
+            ? (rm.room.floorMaterialId === "soil" ? "#e0c9af" : "#d9ead3")
             : rm.room.program === "void"
               ? "#ffffff"
               : rm.isWetRoom

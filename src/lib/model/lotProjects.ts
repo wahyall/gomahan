@@ -36,19 +36,12 @@ function gardenHouse(): Level {
     room("utama", "R. Tidur Utama", "bedroom", rect(4, 5, 8, 8), "tile_wood_warm"),
     room("tidur-1", "R. Tidur 1", "bedroom", rect(0, 8, 3, 11.5), "tile_wood_warm"),
     room("tidur-2", "R. Tidur 2", "bedroom", rect(0, 11.5, 3, 15), "tile_wood_warm"),
-    room("keluarga", "R. Keluarga", "living", [
-      { x: 3, z: 8 }, { x: 6, z: 8 }, { x: 6, z: 11.5 },
-      { x: 5.35, z: 11.5 }, { x: 5.35, z: 14.5 }, { x: 3, z: 14.5 },
-    ]),
-    room("makan", "R. Makan", "dining", rect(6, 8, 8, 11.5)),
-    room("dapur", "Dapur", "kitchen", [
-      { x: 5.35, z: 11.5 }, { x: 8, z: 11.5 }, { x: 8, z: 15 },
-      { x: 6, z: 15 }, { x: 6, z: 14.5 }, { x: 5.35, z: 14.5 },
-    ]),
+    room("keluarga", "R. Keluarga", "living", rect(3, 8, 8, 11.5)),
+    room("makan", "R. Makan", "dining", rect(3, 11.5, 6.3, 15)),
+    room("dapur", "Dapur", "kitchen", rect(6.3, 11.5, 8, 15)),
     room("wc-belakang", "Toilet Belakang", "bathroom", rect(6, 15, 8, 17), "tile_30_grey"),
     room("cuci", "R. Cuci", "service", rect(4, 15, 6, 17), "tile_30_grey"),
-    room("teras-belakang", "Teras Belakang", "circulation", rect(3, 14.5, 6, 15), "wood_deck"),
-    room("taman-belakang", "Taman Belakang", "garden", rect(0, 15, 4, 17), "grass_tropical"),
+    room("taman-belakang", "Taman Belakang", "garden", rect(0, 15, 4, 17), "soil"),
   ];
   const walls = [
     wall("kiri", "Batas Kiri", 0.05, 5, 0.05, 15, true, [], { partyWallSide: "left" }),
@@ -66,19 +59,16 @@ function gardenHouse(): Level {
       door("p-1", 0.7, 0.85, "Kamar 1"), door("p-2", 4.2, 0.85, "Kamar 2"),
     ]),
     wall("dapur", "Belakang Dapur", 6, 15, 7.95, 15, false, [door("p-wc-b", 0.57, 0.8, "Toilet Belakang")]),
-    wall("sisi-teras", "Sisi Teras", 6, 14.5, 6, 15, true),
     wall("wc-belakang", "Toilet Belakang", 6, 15, 6, 16.95, false, [vent("v-wc", 1, 0.75, 2.3, "Roster Toilet")]),
-    wall("cuci", "Ruang Cuci", 4, 15, 6, 15, true, [vent("v-cuci", 1, 0.85, 2.3, "Roster Ruang Cuci")]),
+    wall("cuci", "Ruang Cuci", 4, 15, 6, 15, false, [vent("v-cuci", 1, 0.85, 2.3, "Roster Ruang Cuci")]),
     wall("cuci-kiri", "Akses Cuci", 4, 15, 4, 16.95, true, [door("p-cuci", 0.65, 0.85, "Ruang Cuci", -1)]),
     wall("kamar-belakang", "Kamar ke Taman", 0.05, 15, 3, 15, true, [win("j-2", 1.45, 1.45, 1.5, 0.85, "Kamar 2")]),
-    wall("keluarga", "Akses Taman", 3, 14.5, 6, 14.5, true, [
-      door("p-taman", 0.56, 0.86, "Taman Belakang"), win("j-keluarga", 1.72, 1.08, 1.9, 0.4, "Ruang Keluarga"),
-    ]),
+    wall("keluarga", "Akses Taman", 3, 15, 4, 15, true, [door("p-taman", 0.5, 0.8, "Taman Belakang")]),
     wall("belakang", "Batas Belakang", 0.05, 16.95, 4, 16.95, true, [], { height: 2.1 }),
     wall("belakang-servis", "Belakang Cuci dan Toilet", 4, 16.95, 7.95, 16.95, true),
     wall("pagar", "Batas Taman", 0.05, 15, 0.05, 16.95, true, [], { height: 2.1, partyWallSide: "left" }),
   ];
-  const lights = rooms.filter(r => r.program !== "garden" && r.id !== "teras-belakang").map(r => {
+  const lights = rooms.filter(r => r.program !== "garden").map(r => {
     const { x, z } = polygonCentroid(r.polygon);
     return {
       id: "lampu-" + r.id, name: "Lampu " + r.name, type: "ceiling" as const,
@@ -88,7 +78,7 @@ function gardenHouse(): Level {
   });
   return {
     id: "lt1", index: 0, name: "Lantai 1", height: 3.6, elevation: 0, rooms, walls,
-    slabs: rooms.map(r => ({
+    slabs: rooms.filter(r => r.floorMaterialId !== "soil").map(r => ({
       id: "s-" + r.id, name: r.name, polygon: r.polygon.map(p => ({ ...p })), materialId: r.floorMaterialId, thickness: 0.12,
     })),
     stairs: [], hvac: [], lights,
@@ -110,18 +100,18 @@ function gardenHouse(): Level {
       item("kasur-2", "bed_queen", 1.18, 13.53, -1, [1.6, 2]),
       item("lemari-2", "wardrobe", 1, 11.9, 0, [1.7, 0.55]),
       // Polyfork fronts face local +Z. The sofa faces the street (-Z), TV faces the sofa.
-      item("sofa-keluarga", "sofa_2", 5.23, 11.18, 2),
-      item("meja-keluarga", "coffee_table", 5.55, 9.9, 0, [1.1, 0.52]),
-      item("tv", "tv_console", 6.18, 8.33),
-      item("meja-makan", "dining_table", 7.04, 10.12),
+      item("sofa-keluarga", "sofa_2", 6.55, 10.35, 2),
+      item("meja-keluarga", "coffee_table", 6.55, 9.18, 0, [1.2, 0.6]),
+      item("tv", "tv_console", 6.55, 8.33),
+      item("meja-makan", "dining_table", 4.95, 13.2),
       item("dapur", "kitchen_l", 7.12, 12.96, -1),
       item("kulkas", "fridge", 7.52, 14.45, -1),
       item("wc-belakang", "kloset_set", 7.48, 16, -1, [1.05, 0.75]),
       item("cuci", "sideboard", 5.58, 16, -1, [1.6, 0.7]),
       {
         id: "sekat-dapur", catalogId: "timber_screen", category: "decor", name: "Sekat Kisi Kayu",
-        position: { x: 5.35, y: 0, z: 13.55 }, size: { x: 1.8, y: 3, z: 0.1 },
-        rotationY: -Math.PI / 2, colorHex: "#85502e",
+        position: { x: 6.04, y: 0, z: 11.5 }, size: { x: 3.75, y: 3, z: 0.1 },
+        rotationY: 0, colorHex: "#85502e",
       },
       ...[[0.7, 0.75], [1.85, 0.6], [2.15, 2.45], [0.7, 16], [2, 16.4], [1.3, 15.5]].map(
         ([x, z], i) => item("tanaman-" + i, "tropical_plant", x!, z!),
@@ -141,13 +131,18 @@ export function createLotProject(width: number): Project {
   return project;
 }
 
-// Only update the untouched first release of the 8×17 template on autosave load.
-// File imports and snapshots always retain the layout that was explicitly saved.
+// Only refresh untouched autosaves. File imports and snapshots retain their saved layout.
 export function refreshGardenTemplate(project: Project): Project {
   const floor = project.levels[0];
   if (project.id !== LOTS[1].id || project.site.width !== 8 || project.levels.length !== 1 ||
-      project.updatedAt !== project.createdAt || floor?.rooms.length !== 13 ||
-      !floor.rooms.some(r => r.id === "cuci" && r.polygon[0]?.x === 6) ||
-      !floor.walls.some(w => w.id === "wc-belakang" && w.start.z === 13.5)) return project;
-  return { ...project, levels: [gardenHouse()] };
+      project.updatedAt !== project.createdAt || !floor) return project;
+
+  const original = floor.rooms.length === 13 &&
+    floor.rooms.some(r => r.id === "cuci" && r.polygon[0]?.x === 6) &&
+    floor.walls.some(w => w.id === "wc-belakang" && w.start.z === 13.5);
+  const withRearTerrace = floor.rooms.length === 14 &&
+    floor.rooms.some(r => r.id === "teras-belakang") &&
+    floor.walls.some(w => w.id === "sisi-teras" && w.start.z === 14.5) &&
+    floor.furniture.some(f => f.id === "sekat-dapur" && f.position.x === 5.35);
+  return original || withRearTerrace ? { ...project, levels: [gardenHouse()] } : project;
 }

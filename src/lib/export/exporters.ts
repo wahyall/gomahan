@@ -364,11 +364,9 @@ export async function buildPdfDrawingsAndReportBlob(input: ExportBundleInput): P
     for (const rm of derived.floors[lvIdx]?.rooms ?? []) {
       const poly = rm.room.polygon;
       if (poly.length >= 3) {
-        doc.setFillColor(
-          rm.room.program === "garden" ? 225 : rm.room.program === "void" ? 245 : 239,
-          rm.room.program === "garden" ? 238 : 237,
-          232,
-        );
+        if (rm.room.floorMaterialId === "soil") doc.setFillColor(224, 201, 175);
+        else if (rm.room.program === "garden") doc.setFillColor(225, 238, 232);
+        else doc.setFillColor(rm.room.program === "void" ? 245 : 239, 237, 232);
         doc.setDrawColor(180, 175, 165);
         const startX = originX + poly[0]!.z * scale;
         const startY = originY + poly[0]!.x * scale;
