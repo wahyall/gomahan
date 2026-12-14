@@ -1136,7 +1136,7 @@ export function buildProjectHouse(
         }
       }
       if (rearGardenRoom) {
-        addGardenTree(3.95, 16.15, 0.82, leafDeep);
+        addGardenTree(siteW === 8 ? 2.6 : 3.95, 16.15, 0.82, leafDeep);
         const backHedge = createChamferBox(2.45, 0.52, 0.34, 0.06, 1);
         backHedge.translate(2.6, 0.34, 16.78);
         hedgeGeos.push(backHedge);

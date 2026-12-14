@@ -591,7 +591,7 @@ export function buildWalkCollisionWorld(project: Project): WalkCollisionWorld {
       id: "tree:rear",
       kind: "furniture",
       label: "Pohon Taman Belakang",
-      cx: 3.95,
+      cx: project.site.width === 8 ? 2.6 : 3.95,
       cz: 16.15,
       halfW: 0.18,
       halfD: 0.18,

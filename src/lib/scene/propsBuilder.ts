@@ -4,14 +4,6 @@ import type { MaterialPalette } from "@/lib/scene/materials";
 import { createChamferBox, mergeGeometryBatch } from "@/lib/scene/geometryHelpers";
 import { buildPolyforkFurniture } from "@/lib/scene/polyforkAssets";
 
-/**
- * Props builder: furniture comes from vendored Polyfork assets
- * (see `src/lib/scene/polyforkAssets.ts` + `polyforkHd.ts`) as a
- * 3-level THREE.LOD (HD < 9.5 m, base < 19 m, low box >= 19 m).
- * `PropBatcher` remains for the HVAC + light-fixture builders below,
- * which are systems, not furniture, and are intentionally unchanged.
- */
-
 class PropBatcher {
   private buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private readonly m4 = new THREE.Matrix4();
@@ -82,17 +74,85 @@ function addContactDisc(
   disposables.push(g);
 }
 
+// Four open bays, with alternating diagonal infill in the centre. Batch all
+// rails and slats into a single timber mesh so each gap stays open in Walk Mode.
+function buildTimberScreen(
+  item: FurnitureItem,
+  palette: MaterialPalette,
+  disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[],
+) {
+  const { x: width, y: height, z: depth } = item.size;
+  const batch = new PropBatcher();
+  const wood = palette.getPropMaterial(`screen:${item.colorHex}`, () =>
+    new THREE.MeshStandardMaterial({ color: item.colorHex, map: palette.woodTeak.map, roughness: 0.55 }),
+  );
+  const strip = palette.getPropMaterial("screen:led", () =>
+    new THREE.MeshBasicMaterial({ color: 0xffd08b, toneMapped: false }),
+  );
+  const frame = Math.min(0.045, width / 20, height / 20);
+  const bay = (width - frame) / 4;
+  const base = frame * 2;
+  const top = height - frame * 1.5;
+  const beam = (x: number, y: number, w: number, h: number, d = depth, angle = 0) => {
+    batch.add(wood, createChamferBox(w, h, d, 0.002, 1), x, y, 0, 0, 0, angle);
+  };
+  beam(0, (height + top) / 2, width, height - top);
+  beam(0, base * 0.6, width, base * 0.8);
+  batch.add(strip, new THREE.BoxGeometry(width - frame, base * 0.2, depth * 0.82), 0, base * 0.1, 0);
+
+  for (let i = 0; i <= 4; i++) {
+    const post = (i - 2) * bay;
+    beam(post, (base + top) / 2, frame, top - base);
+    if (i === 4) break;
+    const cx = post + bay / 2;
+    const span = bay - frame;
+    const pitch = 0.067;
+    const slat = frame * 0.51;
+    const sections = [
+      [0.14, 0.88], [0.22, 0.63, 0.85], [0.32, 0.64, 0.92], [0.18, 0.86],
+    ][i]!;
+    const rails = sections.map(t => base + (top - base) * t);
+    for (const y of rails) beam(cx, y, span, frame * 0.75);
+    const edges = [base, ...rails, top];
+    for (let j = 0; j < edges.length - 1; j++) {
+      const bottom = edges[j]!;
+      const h = edges[j + 1]! - bottom;
+      const cy = bottom + h / 2;
+      if ((i === 1 || i === 2) && (j === 1 || j === 2)) {
+        // Clip parallel 45° lines to the opening before rotating each board.
+        const sign = i === j ? -1 : 1;
+        for (let k = -span + pitch; k < h; k += pitch * Math.SQRT2) {
+          const start = Math.max(0, -k);
+          const end = Math.min(span, h - k);
+          if (end - start < slat) continue;
+          const mid = (start + end) / 2;
+          beam(cx + sign * (mid - span / 2), bottom + mid + k,
+            (end - start) * Math.SQRT2, slat, depth * 0.48, sign * Math.PI / 4);
+        }
+      } else {
+        const horizontal = i === 2 && j === 0;
+        const count = Math.max(2, Math.round((horizontal ? h : span) / pitch));
+        for (let n = 1; n < count; n++) {
+          const t = n / count - 0.5;
+          if (horizontal) beam(cx, cy + t * h, span, slat, depth * 0.48);
+          else beam(cx + t * span, cy, slat, h, depth * 0.48);
+        }
+      }
+    }
+  }
+  const group = batch.flush(disposables);
+  group.position.copy(item.position);
+  group.rotation.y = item.rotationY;
+  return group;
+}
+
 export function buildFurnitureMesh(
   item: FurnitureItem,
   palette: MaterialPalette,
   disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[],
   contactShadowMat?: THREE.Material,
 ): THREE.Object3D {
-  // All furniture is vendored Polyfork (see src/lib/scene/polyforkAssets.ts):
-  // HD stylized-PBR upgrade of the real asset, 3-level LOD (HD / base /
-  // low box), cached templates + clones. No procedural furniture builder
-  // remains here; HVAC and lights keep their own builders below.
-  // Asset scale is never touched (always 1); sizes come from rebuild knobs.
+  if (item.catalogId === "timber_screen") return buildTimberScreen(item, palette, disposables);
   const lod = buildPolyforkFurniture(item, palette, disposables);
   if (lod) {
     const hdLevel = lod.levels[0]?.object as THREE.Group | undefined;
