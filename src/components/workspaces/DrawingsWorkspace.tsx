@@ -7,9 +7,12 @@ import { fmtM, fmtNum } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { BookOpenText, FileStack, Printer, X, ZoomIn, ZoomOut } from "lucide-react";
 
-type SheetId = "denah1" | "denah2" | "potongan" | "struktur";
+import { FurnishedPlan } from "./FurnishedPlan";
+
+type SheetId = "furnished" | "denah1" | "denah2" | "potongan" | "struktur";
 
 const SHEETS: { id: SheetId; kode: string; label: string }[] = [
+  { id: "furnished", kode: "A-00", label: "Tata Ruang" },
   { id: "denah1", kode: "A-01", label: "Denah LT1" },
   { id: "denah2", kode: "A-02", label: "Denah LT2 & Void" },
   { id: "potongan", kode: "A-03", label: "Potongan" },
@@ -24,7 +27,8 @@ const DIM = "#8a6d3b";
 const PAPER = "#f8f7f2";
 
 export function DrawingsWorkspace({ derived, struct }: { derived: DerivedProjectModel; struct: StructuralReport }) {
-  const [sheet, setSheet] = useState<SheetId>("denah1");
+  const [sheet, setSheet] = useState<SheetId>(derived.project.site.width === 8 ? "furnished" : "denah1");
+  const canShowMep = sheet === "denah1" || sheet === "denah2";
   const [showMep, setShowMep] = useState(true);
   const [zoomPct, setZoomPct] = useState(100);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -63,7 +67,7 @@ export function DrawingsWorkspace({ derived, struct }: { derived: DerivedProject
         <div className="no-print flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-[#151920] px-3 py-1.5">
           <div className="no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-black/30 p-0.5">
             <FileStack className="mx-1.5 h-3.5 w-3.5 shrink-0 text-primary" />
-            {SHEETS.map((s) => (
+            {SHEETS.filter(s => s.id !== 'denah2' || derived.project.levels.length > 1).map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -88,16 +92,16 @@ export function DrawingsWorkspace({ derived, struct }: { derived: DerivedProject
 
           <button
             type="button"
-            disabled={sheet === "potongan" || sheet === "struktur"}
+            disabled={!canShowMep}
             onClick={() => setShowMep((v) => !v)}
             title={
-              sheet === "potongan" || sheet === "struktur"
+              !canShowMep
                 ? "Overlay MEP hanya tersedia pada lembar denah (A-01 & A-02)"
                 : "Tampilkan atau sembunyikan jalur pipa air & kabel listrik"
             }
             className={cn(
               "flex min-h-10 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40 md:min-h-8 md:h-8",
-              showMep && sheet !== "potongan" && sheet !== "struktur"
+              showMep && canShowMep
                 ? "border-primary/45 bg-primary/15 text-[#f6ba86]"
                 : "border-border bg-secondary/50 text-muted-foreground hover:text-foreground",
             )}
@@ -208,10 +212,11 @@ export function DrawingsWorkspace({ derived, struct }: { derived: DerivedProject
           <div
             className="mx-auto origin-center shadow-2xl ring-1 ring-black/50 transition-transform duration-75"
             style={{
-              maxWidth: "1060px",
+              maxWidth: sheet === "furnished" ? "max(320px, 40dvh)" : "1060px",
               transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoomPct / 100})`,
             }}
           >
+            {sheet === "furnished" && <FurnishedPlan derived={derived} />}
             {sheet === "denah1" && <DenahFloorSvg derived={derived} struct={struct} levelIndex={0} showMep={showMep} />}
             {sheet === "denah2" && <DenahFloorSvg derived={derived} struct={struct} levelIndex={1} showMep={showMep} />}
             {sheet === "potongan" && <PotonganMemanjangSvg derived={derived} struct={struct} />}
@@ -308,7 +313,7 @@ const DenahFloorSvg = memo(function DenahFloorSvg({
   const ML = 95;
   const MT = 85;
   const VW = ML + 17 * S + 80;
-  const VH = MT + 5 * S + 150;
+  const VH = MT + derived.project.site.width * S + 150;
   const px = (z: number) => ML + z * S;
   const py = (x: number) => MT + x * S;
 
@@ -329,18 +334,21 @@ const DenahFloorSvg = memo(function DenahFloorSvg({
       <rect x={0} y={0} width={VW} height={VH} fill={PAPER} />
       <rect x={10} y={10} width={VW - 20} height={VH - 20} fill="none" stroke={INK} strokeWidth={1.6} />
 
-      {[
+      {(derived.project.site.width === 8 ? [
+        [0, 3, "3,00"], [3, 5, "2,00"], [5, 8, "3,00"],
+        [8, 11.5, "3,50"], [11.5, 15, "3,50"], [15, 17, "2,00"],
+      ] : [
         [0, 3, "3,00"],
         [3, 4, "1,00"],
         [4, 7.5, "3,50"],
         [7.5, 12.5, "5,00"],
         [12.5, 15.35, "2,85"],
         [15.35, 17, "1,65"],
-      ].map(([a, b, lbl], i) => (
+      ]).map(([a, b, lbl], i) => (
         <HDim key={i} x1={px(Number(a))} x2={px(Number(b))} y={58} label={String(lbl)} />
       ))}
       <HDim x1={px(0)} x2={px(17)} y={36} label="17,00 m" />
-      <VDim y1={py(0)} y2={py(5)} x={55} label="5,00 m" />
+      <VDim y1={py(0)} y2={py(derived.project.site.width)} x={55} label={`${derived.project.site.width},00 m`} />
 
       {rooms.map((rm) => {
         const pts = rm.room.polygon.map((p) => `${px(p.z)},${py(p.x)}`).join(" ");
@@ -583,14 +591,14 @@ const DenahFloorSvg = memo(function DenahFloorSvg({
       <text x={px(8.5)} y={py(0) - 10} textAnchor="middle" fontSize={7.5} fontWeight={700} fill={SOFT}>
         BATAS TEMBOK TETANGGA SISI KIRI (TANPA JENDELA)
       </text>
-      <text x={px(8.5)} y={py(5) + 16} textAnchor="middle" fontSize={7.5} fontWeight={700} fill={SOFT}>
+      <text x={px(8.5)} y={py(derived.project.site.width) + 16} textAnchor="middle" fontSize={7.5} fontWeight={700} fill={SOFT}>
         BATAS TEMBOK TETANGGA SISI KANAN (TANPA JENDELA)
       </text>
 
       <TitleBlock
         x={VW - 290}
         y={VH - 22}
-        judul={`DENAH LANTAI ${levelIndex + 1} (5×17 M — 3 KT)`}
+        judul={`DENAH LANTAI ${levelIndex + 1} (${derived.project.site.width}×17 M — 3 KT)`}
         kode={levelIndex === 0 ? "A-01" : "A-02"}
         rev={derived.project.structuralParams.drawingRevision}
       />
@@ -638,8 +646,10 @@ const PotonganMemanjangSvg = memo(function PotonganMemanjangSvg({ derived, struc
       <rect x={px(4)} y={py(lt1Y)} width={13 * S} height={lt1Y * 30} fill="#dad6cc" stroke={INK} strokeWidth={1} />
       <text x={px(10.5)} y={py(lt1Y) - 6} fontSize={8} fontWeight={700} fill={INK}>PEIL LT1 +{Math.round(lt1Y * 100)} cm</text>
 
+      {derived.project.levels[1] && <>
       <rect x={px(3)} y={py(lt2Y)} width={12.35 * S} height={5} fill="#8f9295" stroke={INK} strokeWidth={1} />
       <text x={px(9)} y={py(lt2Y) - 6} fontSize={8} fontWeight={700} fill={INK}>PELAT LT2 +{fmtM(lt2Y)} m</text>
+      </>}
 
       <polygon
         points={`${roofBotPts} ${roofTopPts}`}
@@ -653,7 +663,7 @@ const PotonganMemanjangSvg = memo(function PotonganMemanjangSvg({ derived, struc
 
       <line x1={px(-0.3)} y1={py(lt2Y - 0.85)} x2={px(4.45)} y2={py(lt2Y - 0.25)} stroke="#363b40" strokeWidth={4} />
 
-      <TitleBlock x={VW - 290} y={VH - 20} judul="POTONGAN MEMANJANG A-A (5×17 M)" kode="A-03" rev={derived.project.structuralParams.drawingRevision} />
+      <TitleBlock x={VW - 290} y={VH - 20} judul={`POTONGAN MEMANJANG A-A (${derived.project.site.width}×17 M)`} kode="A-03" rev={derived.project.structuralParams.drawingRevision} />
     </svg>
   );
 });
@@ -662,7 +672,7 @@ const StrukturPlanSvg = memo(function StrukturPlanSvg({ derived, struct }: { der
   const ML = 95;
   const MT = 80;
   const VW = ML + 17 * S + 80;
-  const VH = MT + 5 * S + 150;
+  const VH = MT + derived.project.site.width * S + 150;
   const px = (z: number) => ML + z * S;
   const py = (x: number) => MT + x * S;
 
@@ -745,7 +755,7 @@ function TitleBlock({ x, y, judul, kode, rev }: { x: number; y: number; judul: s
   return (
     <g>
       <rect x={x} y={y - 54} width={270} height={54} fill={PAPER} stroke={INK} strokeWidth={1.2} />
-      <text x={x + 8} y={y - 38} fontSize={7.5} fontWeight={700} fill={SOFT}>RUMAH STUDIO 3D — SURABAYA 5×17 M</text>
+      <text x={x + 8} y={y - 38} fontSize={7.5} fontWeight={700} fill={SOFT}>RUMAH STUDIO 3D — SURABAYA</text>
       <text x={x + 8} y={y - 23} fontSize={8.5} fontWeight={700} fill={INK}>{judul}</text>
       <text x={x + 8} y={y - 8} fontSize={7.5} fill={SOFT}>LEMBAR: {kode} · REVISI: {rev} · SATUAN: METER</text>
     </g>

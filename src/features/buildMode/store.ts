@@ -1,3 +1,4 @@
+import { useStudioStore } from "@/lib/store/useStudioStore";
 import { create } from "zustand";
 import { UNIFIED_BUILD_CATALOG } from "@/features/buildMode/projectCatalog";
 import type {
@@ -192,7 +193,7 @@ export const useBuildModeStore = create<BuildModeViewState>((set, get) => ({
     set((s) => {
       let nextLevel = s.activeLevel;
       if (s.activeLevel === 2 && INTERIOR_TOOLS.has(item.toolId)) {
-        nextLevel = item.toolId === "pool" || item.toolId === "stair" ? 0 : 1;
+        nextLevel = useStudioStore.getState().project.levels.length === 1 || item.toolId === "pool" || item.toolId === "stair" ? 0 : 1;
       } else if (item.toolId === "pool" || item.toolId === "stair") {
         nextLevel = 0;
       }
@@ -216,7 +217,7 @@ export const useBuildModeStore = create<BuildModeViewState>((set, get) => ({
     set((s) => {
       let nextLevel = s.activeLevel;
       if (s.activeLevel === 2 && INTERIOR_TOOLS.has(found.toolId)) {
-        nextLevel = found.toolId === "pool" || found.toolId === "stair" ? 0 : 1;
+        nextLevel = useStudioStore.getState().project.levels.length === 1 || found.toolId === "pool" || found.toolId === "stair" ? 0 : 1;
       } else if (found.toolId === "pool" || found.toolId === "stair") {
         nextLevel = 0;
       }

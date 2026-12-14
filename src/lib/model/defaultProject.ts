@@ -5,7 +5,7 @@ const TL = 0.1; // default outer wall thickness (100 mm hebel)
 const TD = 0.075; // default inner partition thickness (75 mm hebel)
 const H_LT = 3.6; // floor-to-floor height (m)
 
-function door(
+export function door(
   id: string,
   offset: number,
   width: number,
@@ -27,7 +27,7 @@ function door(
   };
 }
 
-function win(
+export function win(
   id: string,
   offset: number,
   width: number,
@@ -51,7 +51,7 @@ function win(
   };
 }
 
-function vent(
+export function vent(
   id: string,
   offset: number,
   width: number,
@@ -72,7 +72,7 @@ function vent(
   };
 }
 
-function wall(
+export function wall(
   id: string,
   name: string,
   x1: number,

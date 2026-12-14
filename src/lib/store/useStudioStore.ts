@@ -51,6 +51,7 @@ import {
   WIND_SPEED_MAX_MS,
   WIND_SPEED_MIN_MS,
 } from "@/lib/model/constants";
+import { createLotProject } from "@/lib/model/lotProjects";
 import { createDefaultProject } from "@/lib/model/defaultProject";
 import { BRICK_PRESETS } from "@/lib/model/priceBook";
 import { simsAudio } from "@/lib/audio/simsAudio";
@@ -371,7 +372,8 @@ export const useStudioStore = create<StudioStore>()(
       },
       resetProject: () => {
         set((state) => {
-          const fresh = createDefaultProject();
+          const fresh = createLotProject(state.project.site.width);
+          fresh.id = state.project.id;
           state.project = fresh;
           state.baselineProject = structuredClone(fresh);
           state.selected = null;

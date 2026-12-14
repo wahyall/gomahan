@@ -138,7 +138,7 @@ export function DeliverWorkspace({ bundleBase, getSnapshotDataUrl, getCanvas }: 
           <ExportCard
             icon={<FileText className="h-5 w-5 text-rose-400" />}
             title="01. Gambar & Laporan PDF"
-            desc="Cover proyek, denah LT1 & LT2 (5×17 m), ringkasan struktur SNI, daftar besi BBS, dan rekap divisi RAB."
+            desc="Cover proyek, denah tiap lantai, ringkasan struktur SNI, daftar besi BBS, dan rekap divisi RAB."
             btnLabel={readyToIssue ? "Unduh PDF Final" : "Unduh PDF Draft"}
             onClick={() => void exportPdfDrawingsAndReport(makeBundle(!readyToIssue))}
             shareLabel={isMobile ? "Bagikan ke WhatsApp / Aplikasi" : undefined}

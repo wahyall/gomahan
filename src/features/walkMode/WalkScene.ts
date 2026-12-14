@@ -368,7 +368,7 @@ export class WalkScene {
     });
     this.staticDisposables.push(this.skyMat, this.skyMesh.geometry, this.contactShadowTex, this.contactShadowMat);
 
-    buildStaticNeighborhood(this.envGroup, this.neighborsGroup, this.palette, this.contactShadowTex, this.staticDisposables);
+    buildStaticNeighborhood(this.envGroup, this.neighborsGroup, this.palette, this.contactShadowTex, this.staticDisposables, derived.project.site.width);
 
     this.ctrl = new WalkController(derived.project);
     this.avatar = new WalkAvatar(this.contactShadowTex);

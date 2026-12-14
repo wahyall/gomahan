@@ -198,7 +198,7 @@ export class BuildCameraController {
     this.goalYaw = this.goalYaw + dir * step;
   }
 
-  public resetOverview(centerX = 2.5, centerY = 3.25, centerZ = 8.5): void {
+  public resetOverview(centerX = (this.bounds.minX + this.bounds.maxX) / 2, centerY = 3.25, centerZ = 8.5): void {
     this.goalTarget.set(centerX, centerY, centerZ);
     this.goalYaw = DEFAULT_SNAPSHOT.yaw;
     this.goalPitch = DEFAULT_SNAPSHOT.pitch;
@@ -208,37 +208,38 @@ export class BuildCameraController {
   public setPreset(preset: "3d" | "front" | "back" | "side" | "top" | "foundation"): void {
     switch (preset) {
       case "front":
-        this.goalTarget.set(2.5, 3.15, 8.5);
+        this.goalTarget.set((this.bounds.minX + this.bounds.maxX) / 2, 3.15, 8.5);
         this.goalYaw = Math.PI;
         this.goalPitch = 0.18;
         this.goalDistance = 25.5;
         break;
       case "back":
-        this.goalTarget.set(2.5, 3.15, 8.5);
+        this.goalTarget.set((this.bounds.minX + this.bounds.maxX) / 2, 3.15, 8.5);
         this.goalYaw = 0;
         this.goalPitch = 0.18;
         this.goalDistance = 25.5;
         break;
       case "side":
-        this.goalTarget.set(2.5, 3.15, 8.5);
+        this.goalTarget.set((this.bounds.minX + this.bounds.maxX) / 2, 3.15, 8.5);
         this.goalYaw = Math.PI * 0.5;
         this.goalPitch = 0.22;
         this.goalDistance = 29.5;
         break;
       case "top":
-        this.goalTarget.set(2.5, 1.0, 8.5);
+        this.goalTarget.set((this.bounds.minX + this.bounds.maxX) / 2, 1.0, 8.5);
         this.goalYaw = Math.PI;
         this.goalPitch = 1.48;
         this.goalDistance = 28;
         break;
       case "foundation":
-        this.goalTarget.set(2.5, -0.45, 8.5);
+        this.goalTarget.set((this.bounds.minX + this.bounds.maxX) / 2, -0.45, 8.5);
         this.goalYaw = -2.42;
         this.goalPitch = this.allowUnderground ? -0.22 : 0.35;
         this.goalDistance = 23.5;
         break;
       default:
         this.goalTarget.set(...DEFAULT_SNAPSHOT.target);
+        this.goalTarget.x = (this.bounds.minX + this.bounds.maxX) / 2;
         this.goalYaw = DEFAULT_SNAPSHOT.yaw;
         this.goalPitch = DEFAULT_SNAPSHOT.pitch;
         this.goalDistance = DEFAULT_SNAPSHOT.distance;

@@ -138,7 +138,7 @@ export function runLightingSimulation(derived: DerivedProjectModel): LightingSim
   const sim = project.simulation;
   const solar = computeSolarPosition(sim.hourOfDay, project.site.latitude, sim.season, project.site.orientationDeg);
 
-  const gridW = 25; // 5m / 0.2m
+  const gridW = Math.round(project.site.width / 0.2);
   const gridD = 85; // 17m / 0.2m
   const lt1NatGrid = new Float32Array(gridW * gridD);
   const lt1ArtGrid = new Float32Array(gridW * gridD);

@@ -277,7 +277,7 @@ export const projectSchema = z.object({
     width: z
       .number()
       .finite()
-      .refine((v) => Math.abs(v - SITE_WIDTH_M) <= 0.001, "Ukuran lebar kavling dikunci 5 m"),
+      .refine((v) => Math.abs(v - SITE_WIDTH_M) <= 0.001 || v === 8, "Lebar kavling harus 5 atau 8 m"),
     depth: z
       .number()
       .finite()

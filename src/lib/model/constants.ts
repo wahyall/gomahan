@@ -1,6 +1,6 @@
 /**
  * Single source of truth for lot dimensions, storey limits, viewport cut plane bounds,
- * flood safety thresholds, and structural parameter limits (locked 5x17 m 2-storey).
+ * flood safety thresholds, and structural parameter limits (default 5×17 m, up to two storeys).
  */
 
 export const SITE_WIDTH_M = 5.0;

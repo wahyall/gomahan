@@ -136,6 +136,7 @@ export interface WalkCollisionWorld {
   lt1Zones: WalkFloorPolygon[];
   lt2Slabs: Slab[];
   lt2VoidSlabs: Slab[];
+  siteWidth: number;
   lt1Y: number;
   lt2Y: number;
   carportY: number;
@@ -182,11 +183,11 @@ function floorMaterialToWalkSurface(materialId: string | undefined, program?: Ro
   return "tile";
 }
 
-function sampleTerrainOffset(x: number, z: number, heights: number[]): number {
-  if (heights.length < 11 * 35) return 0;
-  const segW = 10;
+function sampleTerrainOffset(x: number, z: number, width: number, heights: number[]): number {
+  const segW = Math.round(width / 0.5);
+  if (heights.length < (segW + 1) * 35) return 0;
   const segD = 34;
-  const u = Math.max(0, Math.min(segW, ((x + 0.2) / 5.4) * segW));
+  const u = Math.max(0, Math.min(segW, ((x + 0.2) / (width + 0.4)) * segW));
   const v = Math.max(0, Math.min(segD, ((z + 0.2) / 17.4) * segD));
   const ix = Math.min(segW - 1, Math.floor(u));
   const iz = Math.min(segD - 1, Math.floor(v));
@@ -618,12 +619,12 @@ export function buildWalkCollisionWorld(project: Project): WalkCollisionWorld {
     levelIndex: 0,
     blocksCamera: true,
   });
-  // Right neighbor house footprint (X >= 5.02, Z in 0..17.2)
+  // Right neighbor house footprint (X >= site width + 0.02, Z in 0..17.2)
   addObbToWorld(colliders, spatial, {
     id: "neighbor:right-house",
     kind: "neighbor",
     label: "Rumah Tetangga Kanan",
-    cx: 6.4,
+    cx: project.site.width + 1.4,
     cz: 8.6,
     halfW: 1.38,
     halfD: 8.6,
@@ -686,6 +687,7 @@ export function buildWalkCollisionWorld(project: Project): WalkCollisionWorld {
     lt1Zones,
     lt2Slabs,
     lt2VoidSlabs,
+    siteWidth: project.site.width,
     lt1Y,
     lt2Y,
     carportY,
@@ -778,7 +780,7 @@ export function sampleWalkSurface(world: WalkCollisionWorld, x: number, z: numbe
   // 4. LT1 Interior Rooms & Exterior Zones
   for (const zone of world.lt1Zones) {
     if (pointInPoly2D(x, z, zone.polygon)) {
-      const terrainOff = zone.surface === "grass" ? sampleTerrainOffset(x, z, world.terrainHeights) : 0;
+      const terrainOff = zone.surface === "grass" ? sampleTerrainOffset(x, z, world.siteWidth, world.terrainHeights) : 0;
       const inPool = world.pools.some((p) => x >= p.x1 && x <= p.x2 && z >= p.z1 && z <= p.z2);
       const surf = resolveTileOverrideSurface(world, 0, x, z, inPool ? "tile" : zone.surface);
       return {
@@ -792,8 +794,8 @@ export function sampleWalkSurface(world: WalkCollisionWorld, x: number, z: numbe
     }
   }
 
-  // Fallback inside 5x17 building slab footprint
-  if (x >= 0 && x <= 5.0 && z >= 4.0 && z <= 17.0) {
+  // Fallback inside building slab footprint
+  if (x >= 0 && x <= world.siteWidth && z >= 4.0 && z <= 17.0) {
     return {
       y: world.lt1Y,
       surface: "tile",

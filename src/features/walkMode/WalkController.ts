@@ -84,7 +84,7 @@ export class WalkController {
   }
 
   public teleportToSafeSpawn(): void {
-    const startX = WALK_CONFIG.defaultSpawn.x;
+    const startX = this.world.siteWidth === 8 ? 2.1 : WALK_CONFIG.defaultSpawn.x;
     const startZ = WALK_CONFIG.defaultSpawn.z;
     const startSample = sampleWalkSurface(this.world, startX, startZ, this.world.terasY);
     if (!this.wouldCollideAt(startX, startSample.y, startZ)) {
@@ -143,7 +143,7 @@ export class WalkController {
   private inLotWalkBounds(x: number, z: number): boolean {
     const b = WALK_CONFIG.lotWalkBounds;
     const r = WALK_CONFIG.capsuleRadius;
-    return x >= b.minX + r && x <= b.maxX - r && z >= b.minZ + r && z <= b.maxZ - r;
+    return x >= b.minX + r && x <= this.world.siteWidth + b.rightMargin - r && z >= b.minZ + r && z <= b.maxZ - r;
   }
 
   private queryNearbyColliders(x: number, z: number, radius: number): void {
@@ -193,7 +193,7 @@ export class WalkController {
       if (!pushed) break;
     }
     const b = WALK_CONFIG.lotWalkBounds;
-    this.x = Math.max(b.minX + r, Math.min(b.maxX - r, this.x));
+    this.x = Math.max(b.minX + r, Math.min(this.world.siteWidth + b.rightMargin - r, this.x));
     this.z = Math.max(b.minZ + r, Math.min(b.maxZ - r, this.z));
 
     // If pinched between adjacent obstacles (e.g. sofa + coffee table), relocate to nearest free supported point
@@ -336,8 +336,8 @@ export class WalkController {
     if (candX < b.minX + r) {
       candX = b.minX + r;
       this.collidedLastTick = true;
-    } else if (candX > b.maxX - r) {
-      candX = b.maxX - r;
+    } else if (candX > this.world.siteWidth + b.rightMargin - r) {
+      candX = this.world.siteWidth + b.rightMargin - r;
       this.collidedLastTick = true;
     }
     if (candZ < b.minZ + r) {

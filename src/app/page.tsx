@@ -14,7 +14,7 @@ import { generateBricksAsync, runSimsAsync } from "@/lib/simulation/workerClient
 import { parseVersionedProjectSave, validateProjectImport } from "@/lib/model/schema";
 import type { BrickSpec, Level, Project } from "@/lib/model/types";
 import type { BrickInstance } from "@/lib/geometry/masonry";
-import { loadLatestProject, quarantineCorruptSave, saveAutosaveProject, saveProjectSnapshot } from "@/lib/store/db";
+import { switchLot, loadLatestProject, quarantineCorruptSave, saveAutosaveProject, saveProjectSnapshot } from "@/lib/store/db";
 import { useStudioStore, type StudioPanelId } from "@/lib/store/useStudioStore";
 import { useBuildModeStore } from "@/features/buildMode/store";
 import { useMobileLayout } from "@/lib/hooks/useMobileLayout";
@@ -207,9 +207,31 @@ export default function HomePage() {
     canvasRef.current = cv;
   }, []);
 
+  const [switching, setSwitching] = useState(false);
+  const handleSwitchLot = async (width: number) => {
+    if (!hydrated || switching || width === project.site.width) return;
+    setSwitching(true);
+    setSaveStatus("saving");
+    try {
+      const next = await switchLot(project, width);
+      lastSavedProjectRef.current = next;
+      lastSnapshotRef.current = null;
+      useBuildModeStore.setState(useBuildModeStore.getInitialState());
+      loadProject(next);
+      setMobileMenuOpen(false);
+      setSaveStatus("saved");
+      toast.success(`Workspace ${width}×17 m dibuka`);
+    } catch (error) {
+      setSaveStatus("idle");
+      toast.error(error instanceof Error ? error.message : "Gagal berpindah workspace.");
+    } finally {
+      setSwitching(false);
+    }
+  };
+
   // Debounced autosave to IndexedDB (skip redundant write immediately after hydration or unchanged ref)
   useEffect(() => {
-    if (!hydrated || project === lastSavedProjectRef.current) return;
+    if (!hydrated || switching || project === lastSavedProjectRef.current) return;
     const timer = setTimeout(() => {
       setSaveStatus("saving");
       saveAutosaveProject(project)
@@ -220,7 +242,7 @@ export default function HomePage() {
         .catch(() => setSaveStatus("idle"));
     }, 600);
     return () => clearTimeout(timer);
-  }, [project, hydrated]);
+  }, [project, hydrated, switching]);
 
   // Capture snapshot whenever scene canvas is live so Deliver/ZIP works anytime
   const captureSnapshot = useCallback((): string | null => {
@@ -240,8 +262,8 @@ export default function HomePage() {
   }, []);
 
   const handleSnapshotCapture = useCallback((url: string) => {
-    if (url) lastSnapshotRef.current = url;
-  }, []);
+    if (url && useStudioStore.getState().project.id === project.id) lastSnapshotRef.current = url;
+  }, [project.id]);
 
   // Coordinated global studio keyboard shortcuts & Escape hierarchy
   useEffect(() => {
@@ -433,11 +455,15 @@ export default function HomePage() {
         toast.error(res.message);
         return;
       }
-      setPendingImport(res.data);
+      if (res.data.site.width !== project.site.width) {
+        toast.error(`Pilih workspace ${res.data.site.width}×17 m sebelum mengimpor file ini.`);
+        return;
+      }
+      setPendingImport({ ...res.data, id: project.id });
     } catch {
       toast.error("Gagal membaca file JSON proyek.");
     }
-  }, []);
+  }, [project.id, project.site.width]);
 
   const handleSaveSnapshot = useCallback(async () => {
     try {
@@ -465,6 +491,7 @@ export default function HomePage() {
         <TopBar
           derived={derived}
           rab={rab}
+          onSwitch={!hydrated || switching ? undefined : handleSwitchLot}
           onExportJson={handleExportJson}
           onImportJson={handleImportJson}
           onSaveSnapshot={handleSaveSnapshot}
@@ -477,7 +504,7 @@ export default function HomePage() {
         )
       )}
 
-      <main className="relative flex min-h-0 flex-1 overflow-hidden">
+      <main key={project.id} inert={switching} className="relative flex min-h-0 flex-1 overflow-hidden">
         {workspace === "build" && (
           <BuildWorkspace
             derived={derived}
@@ -543,6 +570,7 @@ export default function HomePage() {
           onClose={() => setMobileMenuOpen(false)}
           derived={derived}
           rab={rab}
+          onSwitch={!hydrated || switching ? undefined : handleSwitchLot}
           onExportJson={handleExportJson}
           onImportJson={handleImportJson}
           onSaveSnapshot={handleSaveSnapshot}

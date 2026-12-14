@@ -258,7 +258,7 @@ export function MobileBuildHud({
             [0, "LT 1"],
             [1, "LT 2"],
             [2, "Atap"],
-          ] as const).map(([lvl, label]) => (
+          ] as const).filter(([lvl]) => lvl !== 1 || project.levels.length > 1).map(([lvl, label]) => (
             <button
               key={lvl}
               type="button"

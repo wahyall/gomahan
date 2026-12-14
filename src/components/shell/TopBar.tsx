@@ -1,5 +1,7 @@
 "use client";
 
+import { LotSwitcher } from "@/components/shell/LotSwitcher";
+
 import { memo, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
@@ -52,6 +54,7 @@ const WORKSPACES: WorkspaceNavItem[] = [
 interface TopBarProps {
   derived: DerivedProjectModel;
   rab: RabSummary;
+  onSwitch?: (width: number) => void;
   onExportJson: () => void;
   onImportJson: () => void;
   onSaveSnapshot: () => void;
@@ -61,6 +64,7 @@ interface TopBarProps {
 export const TopBar = memo(function TopBar({
   derived,
   rab,
+  onSwitch,
   onExportJson,
   onImportJson,
   onSaveSnapshot,
@@ -88,10 +92,11 @@ export const TopBar = memo(function TopBar({
           </div>
           <div className="leading-none">
             <div className="text-[13px] font-bold tracking-tight text-foreground">Rumah Studio</div>
-            <div className="mt-0.5 hidden font-mono text-[10px] text-muted-foreground sm:block">5×17 m · Surabaya SNI</div>
+            <div className="mt-0.5 hidden font-mono text-[10px] text-muted-foreground sm:block">Surabaya · SNI</div>
           </div>
         </div>
 
+        <LotSwitcher width={derived.project.site.width} onSwitch={onSwitch} />
         <nav className="mx-1 hidden min-w-0 flex-1 items-center justify-center lg:flex" aria-label="Ruang kerja utama">
           <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl border border-white/[0.08] bg-[#161a21] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
             {WORKSPACES.map((w, idx) => {
@@ -233,7 +238,7 @@ export const TopBar = memo(function TopBar({
                   className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-rose-300 outline-none transition hover:bg-rose-500/15 focus:bg-rose-500/15"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Reset ke Desain Awal 5×17</span>
+                  <span>Reset ke Desain Awal {derived.project.site.width}×17</span>
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -294,8 +299,8 @@ export const TopBar = memo(function TopBar({
 
       <StudioConfirmDialog
         open={confirmResetOpen}
-        title="Reset ke Desain Awal 5×17 m?"
-        description="Seluruh perubahan dinding, furnitur, harga satuan, dan progres akan diganti dengan template awal rumah 5×17 m 2 lantai. Riwayat Undo saat ini juga akan dihapus."
+        title="Reset desain workspace ini?"
+        description="Seluruh perubahan dinding, furnitur, harga satuan, dan progres akan diganti dengan desain awal workspace ini. Riwayat Undo saat ini juga akan dihapus."
         confirmLabel="Ya, Reset Proyek"
         onConfirm={() => {
           resetProject();
