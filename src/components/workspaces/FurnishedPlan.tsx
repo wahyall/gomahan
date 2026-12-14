@@ -26,6 +26,15 @@ function Furniture({ item }: { item: FurnitureItem }) {
             <rect x="9" y="40" width="82" height="20" rx="2" fill="#16232b" />
             <path d="M10 39 H90" stroke="#92c3db" strokeOpacity="1" strokeWidth="5" />
           </>
+        ) : item.catalogId === "kitchen_l" ? (
+          <>
+            <path d="M0 0 H30 V60 H100 V100 H0 Z" fill="#dbc19f" />
+            <rect x="3" y="4" width="24" height="43" rx="3" fill="#c2cdd0" />
+            <rect x="6" y="7" width="18" height="21" rx="3" fill="#f5f5ed" />
+            <path d="M6 33 H24 M6 38 H24 M6 43 H24" />
+            <rect x="59" y="63" width="33" height="31" rx="3" fill="#354049" />
+            {[68, 83].map(x => <ellipse key={x} cx={x} cy="78" rx="6" ry="8" fill="#75818a" />)}
+          </>
         ) : item.catalogId === "dining_table" ? (
           <>
             {[0, 75].flatMap(y => [10, 60].map(x =>
@@ -67,7 +76,6 @@ function Furniture({ item }: { item: FurnitureItem }) {
           <>
             <rect width="100" height="100" rx={seat ? 10 : 3} fill={seat ? "#8194a3" : item.colorHex} />
             {seat && [9, 51].map(x => <rect key={x} x={x} y="4" width="40" height="77" rx="6" fill="#b3c1c9" />)}
-            {item.catalogId === "kitchen_l" && <rect x="14" y="22" width="23" height="60" rx="5" fill="#b1bdc4" />}
           </>
         )}
       </svg>
@@ -107,6 +115,11 @@ export function FurnishedPlan({ derived }: { derived: DerivedProjectModel }) {
     <svg role="img" aria-label={`Denah berperabot ${site.width}×${site.depth} m, jalan di bawah`}
       viewBox={`-48 ${-h - 30} ${w + 78} ${h + 90}`} className="w-full bg-[#f8f7f2]">
       <defs>
+        <pattern id="soil" width="19" height="17" patternUnits="userSpaceOnUse">
+          <rect width="19" height="17" fill="#b78e69" />
+          <path d="M2 4 h1 M10 10 h2 M16 2 h1 M6 15 h1" stroke="#956d4f" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M4 9 h2 M10 3 h1 M16 13 h1" stroke="#d6b48b" strokeWidth="1.5" />
+        </pattern>
         <pattern id="parquet" width="28" height="8" patternUnits="userSpaceOnUse">
           <rect width="28" height="8" fill="#d9c1a3" stroke="#ccb193" />
         </pattern>
@@ -120,7 +133,7 @@ export function FurnishedPlan({ derived }: { derived: DerivedProjectModel }) {
       <rect y={-h} width={w} height={h} fill="#ebe5da" stroke="#7f898e" strokeWidth="2" />
       {floor.rooms.map(r => (
         <polygon key={r.id} points={r.polygon.map(p => `${p.x * scale},${-p.z * scale}`).join(" ")}
-          fill={finishes[r.program] ?? "#ebe5da"} />
+          fill={r.floorMaterialId === "soil" ? "url(#soil)" : finishes[r.program] ?? "#ebe5da"} />
       ))}
       <g filter="url(#plan-shadow)">
         {floor.furniture.map(f => <Furniture key={f.id} item={f} />)}
